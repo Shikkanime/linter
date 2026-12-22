@@ -1,0 +1,16 @@
+# Kotlin / Gradle
+.gradle/
+.kotlin/
+build/
+out/
+.idea/
+*.iml
+
+# Dart / Pub
+.dart_tool/
+.packages
+pubspec.lock
+*.g.dart
+
+# OS
+.DS_Store
