@@ -251,7 +251,7 @@ class StyleRulesTest {
                 }
 
                 val symmetricOk = if (!rawTitle.isNullOrBlank()) {
-                    rawTitle
+                    rawTitle.orEmpty()
                         .trim()
                 } else {
                     "fallback"
@@ -479,7 +479,81 @@ class StyleRulesTest {
 
         val chainViolations = summary.styleViolations.filter { it.rule == "chained-call-newline" }
         assertEquals(
-            listOf(25, 26, 27, 28, 29, 30, 31, 32, 33, 34),
+            listOf(
+                25, 26, 27, 28, 29, 30, 31, 32, 33, 34
+            ),
+            chainViolations.map(StyleViolation::line)
+        )
+    }
+
+    @Test
+    @DisplayName("flags leading newline before first call on bare receiver while allowing properties and calls")
+    fun `flags leading newline before first call on bare receiver`() {
+        val dir = workspaceDir.resolve("bare-receiver-chains")
+            .createDirectories()
+        dir.resolve("BareReceiverChains.kt")
+            .writeText(
+                """
+                package demo
+
+                class Box {
+                    val inner: Box
+                        get() =
+                            this
+
+                    fun step(): Box =
+                        this
+
+                    fun <T> typed(): Box =
+                        this
+
+                    fun fromThis(): Box =
+                        this
+                            .step()
+                }
+
+                fun buildBox(arg: Box): Box =
+                    arg
+
+                fun checkBareReceivers(box: Box?, list: List<Box>) {
+                    val b1 = box
+                        .step()
+                    val b2 = box
+                        ?.step()
+                    val b3 = box
+                        .typed<Int>()
+
+                    val ok1 = box.step()
+                        .step()
+                    val ok2 = box.inner
+                        .step()
+                    val ok3 = (box as Box)
+                        .step()
+                    val ok4 = list[0]
+                        .step()
+                    val ok5 = "hello"
+                        .trim()
+                    val ok6 = buildBox(box)
+                        .step()
+
+                    println(listOf(b1, b2, b3, ok1, ok2, ok3, ok4, ok5, ok6))
+                }
+                """.trimIndent()
+            )
+
+        val summary = KotlinLinterEngine.lintPaths(
+            roots = listOf(dir),
+            baseDirectory = dir,
+            request = LintRequest.none()
+                .copy(
+                    styleEnabled = true,
+                    styleMethodReference = false
+                )
+        )
+
+        val chainViolations = summary.styleViolations.filter { it.rule == "chained-call-newline" }
+        assertEquals(
+            listOf(16, 24, 26, 28),
             chainViolations.map(StyleViolation::line)
         )
     }

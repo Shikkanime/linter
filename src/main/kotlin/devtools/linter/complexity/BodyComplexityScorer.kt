@@ -79,6 +79,7 @@ internal class BodyComplexityScorer(
         var consumedAny: Boolean = false,
         var lastCalleeWasZeroArg: Boolean = false,
         var chainHasCall: Boolean = false,
+        var chainHasBareReceiver: Boolean = false,
         var pendingDotLine: Int = -1,
         var pendingDotNewline: Boolean = false,
         var pendingGenericCall: Boolean = false,
@@ -95,6 +96,7 @@ internal class BodyComplexityScorer(
          */
         fun resetChain() {
             chainHasCall = false
+            chainHasBareReceiver = false
             pendingDotLine = -1
             pendingDotNewline = false
             pendingGenericCall = false
@@ -1401,6 +1403,7 @@ internal class BodyComplexityScorer(
             TokenKind.LBRACE -> scoreLambda(nesting + 1, state)
             TokenKind.LBRACKET -> {
                 state.lastCalleeWasZeroArg = false
+                state.chainHasBareReceiver = false
                 scoreBracketGroup(nesting)
             }
             TokenKind.IDENTIFIER -> return stepIdentifierOperand(nesting, state)
@@ -1422,6 +1425,7 @@ internal class BodyComplexityScorer(
      */
     private fun stepThisOperand(state: OperandState): Boolean {
         state.resetChain()
+        state.chainHasBareReceiver = true
         tokens.advance()
         state.prevKind = TokenKind.KW_THIS
         state.prevWasThis = true
@@ -1499,6 +1503,8 @@ internal class BodyComplexityScorer(
             if (isDirectCallFollower()) {
                 if (state.chainHasCall && !state.pendingGenericCallBrokeLine)
                     reportChainedCall(state.pendingGenericCallDotLine)
+                else if (!state.chainHasCall && state.chainHasBareReceiver && state.pendingGenericCallBrokeLine)
+                    reportLeadingChainedCallNewline(state.pendingGenericCallDotLine)
                 if (state.pendingGenericIsFilter && state.lastCallWasFilter)
                     reportConsecutiveFilter(state.pendingGenericCallLine)
                 state.chainHasCall = true
@@ -1511,6 +1517,7 @@ internal class BodyComplexityScorer(
                 state.lastCallWasFilter = false
                 state.pendingTrailingFilter = false
             }
+            state.chainHasBareReceiver = false
             state.pendingGenericCall = false
         }
     }
@@ -1643,6 +1650,22 @@ internal class BodyComplexityScorer(
             "chained-call-newline",
             dotLine,
             "Place each chained function call after the first on a new line."
+        )
+    }
+
+    /**
+     * Reports a `chained-call-newline` violation when the first call on a bare receiver starts on a new line.
+     *
+     * @param dotLine One-based line number of the selector triggering the violation.
+     */
+    private fun reportLeadingChainedCallNewline(dotLine: Int) {
+        if (!isChainedCallNewlineActive() || dotLine <= 0 || dotLine == lastChainedCallViolationLine)
+            return
+        lastChainedCallViolationLine = dotLine
+        collector?.addStyle(
+            "chained-call-newline",
+            dotLine,
+            "Keep the first function call on the same line as its receiver."
         )
     }
 
@@ -1794,9 +1817,12 @@ internal class BodyComplexityScorer(
         if (isDirectCall) {
             if (state.chainHasCall && !brokeBeforeCall)
                 reportChainedCall(state.pendingDotLine)
+            else if (!state.chainHasCall && state.chainHasBareReceiver && brokeBeforeCall)
+                reportLeadingChainedCallNewline(state.pendingDotLine)
             if (isFilterCall && state.lastCallWasFilter)
                 reportConsecutiveFilter(identLine)
             state.chainHasCall = true
+            state.chainHasBareReceiver = false
             state.lastCallWasFilter = isFilterCall
             state.pendingTrailingFilter =
                 isFilterCall && tokens.kind == TokenKind.LBRACE && !tokens.hadNewlineBefore
@@ -1808,6 +1834,7 @@ internal class BodyComplexityScorer(
             state.pendingGenericIsFilter = isFilterCall
             state.pendingGenericCallLine = identLine
         } else {
+            state.chainHasBareReceiver = false
             state.pendingGenericCall = false
             state.lastCallWasFilter = false
             state.pendingTrailingFilter = false
@@ -1827,6 +1854,7 @@ internal class BodyComplexityScorer(
         isGenericCandidate: Boolean
     ) {
         state.chainHasCall = isDirectCall
+        state.chainHasBareReceiver = !isDirectCall && !isGenericCandidate
         state.pendingDotLine = -1
         state.pendingDotNewline = false
         state.pendingGenericCall = isGenericCandidate
