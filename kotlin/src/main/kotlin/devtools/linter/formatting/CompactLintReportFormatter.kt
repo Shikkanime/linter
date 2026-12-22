@@ -2,6 +2,7 @@ package devtools.linter.formatting
 
 import devtools.linter.ConstantOrderViolation
 import devtools.linter.ConventionViolation
+import devtools.linter.FileLengthViolation
 import devtools.linter.FunctionReport
 import devtools.linter.KDocViolation
 import devtools.linter.LineLengthViolation
@@ -127,6 +128,7 @@ object CompactLintReportFormatter {
     private val RULE_LEGENDS: Map<String, String> = mapOf(
         "complexity" to "cognitive complexity exceeds threshold",
         "line-length" to "code line exceeds max length",
+        "max-file-lines" to "file exceeds max code lines",
         "unused-import" to "remove unused or duplicate import",
         "unused-function" to "remove unreferenced function",
         "kdoc" to "add missing KDoc tags, remove KDoc from properties, and remove @see tags",
@@ -182,6 +184,14 @@ object CompactLintReportFormatter {
                 filters,
                 "line-length",
                 "linelength"
+            ),
+            fileLengthViolations = filterCategory(
+                summary.fileLengthViolations,
+                filters,
+                "max-file-lines",
+                "max_file_lines",
+                "file-length",
+                "filelength"
             ),
             unusedImports = filterCategory(
                 summary.unusedImports,
@@ -397,6 +407,7 @@ object CompactLintReportFormatter {
 
         totalViolations += collectComplexity(byFile, countsByRule, summary.complexityReports, maxComplexity)
         totalViolations += collectLineLength(byFile, countsByRule, summary.lineLengthViolations, maxLength)
+        totalViolations += collectFileLength(byFile, countsByRule, summary.fileLengthViolations)
         totalViolations += collectUnusedImports(byFile, countsByRule, summary.unusedImports)
         totalViolations += collectUnusedFunctions(byFile, countsByRule, summary.unusedFunctions)
         totalViolations += collectKDoc(byFile, countsByRule, summary.kdocViolations)
@@ -468,6 +479,35 @@ object CompactLintReportFormatter {
             byFile.getOrPut(violation.path) { FileBucket() }
                 .addDynamic(violation.line, "line-length", detail)
             countsByRule["line-length"] = (countsByRule["line-length"] ?: 0) + 1
+        }
+        return violations.size
+    }
+
+    /**
+     * Adds file-length violations to [byFile] and returns how many violations were added.
+     *
+     * @param byFile Map from file path to mutable [FileBucket].
+     * @param countsByRule Cumulative violation counts keyed by rule ID.
+     * @param violations All detected file-length violations.
+     * @return Number of violations recorded.
+     */
+    private fun collectFileLength(
+        byFile: TreeMap<String, FileBucket>,
+        countsByRule: LinkedHashMap<String, Int>,
+        violations: List<FileLengthViolation>
+    ): Int {
+        for (violation in violations) {
+            val unitLabel = if (violation.codeLinesOnly)
+                "code lines"
+            else
+                "lines"
+            byFile.getOrPut(violation.path) { FileBucket() }
+                .addDynamic(
+                    1,
+                    "max-file-lines",
+                    "${violation.lineCount} $unitLabel (max ${violation.maxLines})"
+                )
+            countsByRule["max-file-lines"] = (countsByRule["max-file-lines"] ?: 0) + 1
         }
         return violations.size
     }

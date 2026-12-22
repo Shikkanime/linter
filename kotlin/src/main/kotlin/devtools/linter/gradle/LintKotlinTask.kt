@@ -55,6 +55,27 @@ abstract class LintKotlinTask : DefaultTask() {
     abstract val lineLengthSuffixes: SetProperty<String>
 
     @get:Input
+    abstract val fileLengthEnabled: Property<Boolean>
+
+    @get:Input
+    abstract val maxFileLines: Property<Int>
+
+    @get:Input
+    abstract val fileLengthIgnoreComments: Property<Boolean>
+
+    @get:Input
+    abstract val fileLengthIgnoreBlankLines: Property<Boolean>
+
+    @get:Input
+    abstract val fileLengthExcludeTestFiles: Property<Boolean>
+
+    @get:Input
+    abstract val fileLengthExcludedPaths: SetProperty<String>
+
+    @get:Input
+    abstract val fileLengthSuffixes: SetProperty<String>
+
+    @get:Input
     abstract val unusedImportsEnabled: Property<Boolean>
 
     @get:Input
@@ -223,6 +244,14 @@ abstract class LintKotlinTask : DefaultTask() {
     abstract val maxLengthOption: Property<String>
 
     @get:Input
+    @get:Optional
+    @get:Option(
+        option = "max-file-lines",
+        description = "Override the maximum effective lines per file."
+    )
+    abstract val maxFileLinesOption: Property<String>
+
+    @get:Input
     @get:Option(
         option = "explain",
         description = "Print line-by-line cognitive complexity increments."
@@ -296,6 +325,11 @@ abstract class LintKotlinTask : DefaultTask() {
             optionName = "--max-length",
             defaultValue = maxLength.get()
         )
+        val resolvedFileLines = TaskOptionSupport.resolveNonNegativeInt(
+            rawOverride = maxFileLinesOption.orNull,
+            optionName = "--max-file-lines",
+            defaultValue = maxFileLines.get()
+        )
         val baseDir = baseDirectory.get()
             .asFile
             .toPath()
@@ -312,7 +346,7 @@ abstract class LintKotlinTask : DefaultTask() {
         val rawFilters = ruleFilters.orElse(emptyList())
             .get()
 
-        val request = buildLintRequest(resolvedLength, cliPaths)
+        val request = buildLintRequest(resolvedLength, resolvedFileLines, cliPaths)
         val rawSummary = KotlinLinterEngine.lintPaths(roots, baseDir, request)
         val summary = CompactLintReportFormatter.filterSummaryByRules(rawSummary, rawFilters)
         val rendered = renderReport(
@@ -320,6 +354,7 @@ abstract class LintKotlinTask : DefaultTask() {
             format = resolvedFormat,
             resolvedComplexity = resolvedComplexity,
             resolvedLength = resolvedLength,
+            resolvedFileLines = resolvedFileLines,
             maxFiles = maxFiles
         )
 
@@ -332,6 +367,7 @@ abstract class LintKotlinTask : DefaultTask() {
             throw GradleException(
                 "Kotlin lint failed: $complexityViolationCount complexity, " +
                     "${summary.lineLengthViolations.size} line length, " +
+                    "${summary.fileLengthViolations.size} file length, " +
                     "${summary.unusedImports.size} unused import(s), " +
                     "${summary.unusedFunctions.size} unused function(s), " +
                     "${summary.kdocViolations.size} KDoc, " +
@@ -395,6 +431,7 @@ abstract class LintKotlinTask : DefaultTask() {
         format: LintOutputFormat,
         resolvedComplexity: Int,
         resolvedLength: Int,
+        resolvedFileLines: Int,
         maxFiles: Int
     ): String =
         when (format) {
@@ -412,6 +449,8 @@ abstract class LintKotlinTask : DefaultTask() {
                 maxComplexity = resolvedComplexity,
                 lineLengthEnabled = lineLengthEnabled.get(),
                 maxLength = resolvedLength,
+                fileLengthEnabled = fileLengthEnabled.get(),
+                maxFileLines = resolvedFileLines,
                 unusedImportsEnabled = unusedImportsEnabled.get(),
                 unusedFunctionsEnabled = unusedFunctionsEnabled.get(),
                 kdocEnabled = kdocEnabled.get(),
@@ -451,6 +490,7 @@ abstract class LintKotlinTask : DefaultTask() {
     private fun countTotalViolations(summary: LintSummary, complexityViolationCount: Int): Int =
         complexityViolationCount +
             summary.lineLengthViolations.size +
+            summary.fileLengthViolations.size +
             summary.unusedImports.size +
             summary.unusedFunctions.size +
             summary.kdocViolations.size +
@@ -466,13 +506,24 @@ abstract class LintKotlinTask : DefaultTask() {
      * @param cliPaths Explicit target paths passed via `--paths`.
      * @return Populated [LintRequest].
      */
-    private fun buildLintRequest(resolvedLength: Int, cliPaths: List<String>): LintRequest =
+    private fun buildLintRequest(
+        resolvedLength: Int,
+        resolvedFileLines: Int,
+        cliPaths: List<String>
+    ): LintRequest =
         LintRequest(
             complexityEnabled = complexityEnabled.get(),
             complexitySuffixes = complexitySuffixes.get(),
             lineLengthEnabled = lineLengthEnabled.get(),
             lineLengthSuffixes = lineLengthSuffixes.get(),
             maxLineLength = resolvedLength,
+            fileLengthEnabled = fileLengthEnabled.get(),
+            maxFileLines = resolvedFileLines,
+            fileLengthIgnoreComments = fileLengthIgnoreComments.get(),
+            fileLengthIgnoreBlankLines = fileLengthIgnoreBlankLines.get(),
+            fileLengthExcludeTestFiles = fileLengthExcludeTestFiles.get(),
+            fileLengthExcludedPaths = fileLengthExcludedPaths.get(),
+            fileLengthSuffixes = fileLengthSuffixes.get(),
             unusedImportsEnabled = unusedImportsEnabled.get(),
             unusedImportsSuffixes = unusedImportsSuffixes.get(),
             unusedFunctionsEnabled = unusedFunctionsEnabled.get(),

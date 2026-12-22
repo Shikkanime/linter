@@ -80,6 +80,16 @@ kotlinLinter {
         suffixes.set(setOf(".kt", ".kts"))
     }
 
+    fileLength {
+        enabled.set(true)
+        maxLines.set(500)
+        ignoreComments.set(true)
+        ignoreBlankLines.set(true)
+        excludeTestFiles.set(true)
+        excludedPaths.set(emptySet())
+        suffixes.set(setOf(".kt"))
+    }
+
     unusedImports {
         enabled.set(true)
         suffixes.set(setOf(".kt"))
@@ -165,6 +175,7 @@ kotlinLinter {
 # Individual rules
 ./gradlew checkComplexity --paths=jobs/src/main/kotlin/MyFile.kt --explain
 ./gradlew checkLineLength --paths=jobs,models --max-length=110
+./gradlew checkFileLength --max-lines=500
 ./gradlew checkUnusedImports
 ./gradlew checkUnusedFunctions --private-only
 ./gradlew checkKDoc

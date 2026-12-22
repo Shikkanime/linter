@@ -20,6 +20,16 @@ abstract class LineLengthRuleConfig {
     abstract val suffixes: SetProperty<String>
 }
 
+abstract class FileLengthRuleConfig {
+    abstract val enabled: Property<Boolean>
+    abstract val maxLines: Property<Int>
+    abstract val ignoreComments: Property<Boolean>
+    abstract val ignoreBlankLines: Property<Boolean>
+    abstract val excludeTestFiles: Property<Boolean>
+    abstract val excludedPaths: SetProperty<String>
+    abstract val suffixes: SetProperty<String>
+}
+
 abstract class UnusedImportsRuleConfig {
     abstract val enabled: Property<Boolean>
     abstract val suffixes: SetProperty<String>
@@ -130,6 +140,9 @@ abstract class KotlinLinterExtension {
     abstract val lineLength: LineLengthRuleConfig
 
     @get:Nested
+    abstract val fileLength: FileLengthRuleConfig
+
+    @get:Nested
     abstract val unusedImports: UnusedImportsRuleConfig
 
     @get:Nested
@@ -168,6 +181,16 @@ abstract class KotlinLinterExtension {
     @Suppress("unused")
     fun lineLength(action: Action<in LineLengthRuleConfig>) {
         action.execute(lineLength)
+    }
+
+    /**
+     * Configures the maximum effective lines per file rule.
+     *
+     * @param action Configuration action applied to [fileLength].
+     */
+    @Suppress("unused")
+    fun fileLength(action: Action<in FileLengthRuleConfig>) {
+        action.execute(fileLength)
     }
 
     /**

@@ -119,7 +119,8 @@ rules:
       ignore_blank_lines: true
       exclude_test_files: true
     kotlin:
-      status: planned
+      status: implemented
+      rule: fileLength
     dart:
       status: implemented
       rule: max_file_lines

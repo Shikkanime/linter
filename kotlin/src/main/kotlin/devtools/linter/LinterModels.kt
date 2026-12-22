@@ -27,6 +27,13 @@ data class LineLengthViolation(
     val content: String
 )
 
+data class FileLengthViolation(
+    val path: String,
+    val lineCount: Int,
+    val maxLines: Int,
+    val codeLinesOnly: Boolean
+)
+
 data class UnusedImportViolation(
     val path: String,
     val line: Int,
@@ -87,6 +94,7 @@ data class LintSummary(
     val analyzedFiles: Int,
     val complexityReports: List<FunctionReport>,
     val lineLengthViolations: List<LineLengthViolation>,
+    val fileLengthViolations: List<FileLengthViolation> = emptyList(),
     val unusedImports: List<UnusedImportViolation> = emptyList(),
     val unusedFunctions: List<UnusedFunctionViolation> = emptyList(),
     val kdocViolations: List<KDocViolation> = emptyList(),
@@ -100,10 +108,12 @@ data class LintSummary(
 object LinterDefaults {
     const val MAX_COMPLEXITY: Int = 15
     const val MAX_LINE_LENGTH: Int = 110
+    const val MAX_FILE_LINES: Int = 500
     const val MAX_CONDITION_OPERANDS: Int = 3
 
     val COMPLEXITY_SUFFIXES: Set<String> = setOf(".kt")
     val LINE_LENGTH_SUFFIXES: Set<String> = setOf(".kt", ".kts")
+    val FILE_LENGTH_SUFFIXES: Set<String> = setOf(".kt")
     val UNUSED_IMPORT_SUFFIXES: Set<String> = setOf(".kt")
     val UNUSED_FUNCTION_SUFFIXES: Set<String> = setOf(".kt")
     val KDOC_SUFFIXES: Set<String> = setOf(".kt")

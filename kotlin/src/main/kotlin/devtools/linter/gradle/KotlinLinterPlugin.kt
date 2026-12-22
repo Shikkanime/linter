@@ -13,6 +13,7 @@ class KotlinLinterPlugin : Plugin<Project> {
         const val LINT_TASK_NAME: String = "lintKotlin"
         const val COMPLEXITY_TASK_NAME: String = "checkComplexity"
         const val LINE_LENGTH_TASK_NAME: String = "checkLineLength"
+        const val FILE_LENGTH_TASK_NAME: String = "checkFileLength"
         const val UNUSED_IMPORTS_TASK_NAME: String = "checkUnusedImports"
         const val UNUSED_FUNCTIONS_TASK_NAME: String = "checkUnusedFunctions"
         const val KDOC_TASK_NAME: String = "checkKDoc"
@@ -26,6 +27,7 @@ class KotlinLinterPlugin : Plugin<Project> {
         val extension = createExtension(target)
         registerComplexityTask(target, extension)
         registerLineLengthTask(target, extension)
+        registerFileLengthTask(target, extension)
         registerUnusedImportsTask(target, extension)
         registerUnusedFunctionsTask(target, extension)
         registerKDocTask(target, extension)
@@ -71,6 +73,14 @@ class KotlinLinterPlugin : Plugin<Project> {
         extension.lineLength.enabled.convention(true)
         extension.lineLength.maxLength.convention(LinterDefaults.MAX_LINE_LENGTH)
         extension.lineLength.suffixes.convention(LinterDefaults.LINE_LENGTH_SUFFIXES)
+
+        extension.fileLength.enabled.convention(true)
+        extension.fileLength.maxLines.convention(LinterDefaults.MAX_FILE_LINES)
+        extension.fileLength.ignoreComments.convention(true)
+        extension.fileLength.ignoreBlankLines.convention(true)
+        extension.fileLength.excludeTestFiles.convention(true)
+        extension.fileLength.excludedPaths.convention(emptySet())
+        extension.fileLength.suffixes.convention(LinterDefaults.FILE_LENGTH_SUFFIXES)
 
         extension.unusedImports.enabled.convention(true)
         extension.unusedImports.suffixes.convention(LinterDefaults.UNUSED_IMPORT_SUFFIXES)
@@ -190,6 +200,35 @@ class KotlinLinterPlugin : Plugin<Project> {
             task.excludedDirectories.convention(extension.excludedDirectories)
             task.failOnViolation.convention(extension.failOnViolation)
             task.countOnly.convention(false)
+            task.jsonOutput.convention(false)
+            task.noFail.convention(false)
+            task.outputs.upToDateWhen { false }
+        }
+
+    /**
+     * Registers the standalone `checkFileLength` Gradle task on [target].
+     *
+     * @param target Gradle project receiving the task.
+     * @param extension Shared plugin extension providing default task inputs.
+     * @return Registered [CheckFileLengthTask] provider.
+     */
+    private fun registerFileLengthTask(
+        target: Project,
+        extension: KotlinLinterExtension
+    ): TaskProvider<CheckFileLengthTask> =
+        target.tasks.register(FILE_LENGTH_TASK_NAME, CheckFileLengthTask::class.java) { task ->
+            task.group = "verification"
+            task.description = "Checks Kotlin files for maximum effective line count."
+            task.baseDirectory.set(target.layout.projectDirectory)
+            task.sourcePaths.from(extension.sourcePaths)
+            task.maxLines.convention(extension.fileLength.maxLines)
+            task.ignoreComments.convention(extension.fileLength.ignoreComments)
+            task.ignoreBlankLines.convention(extension.fileLength.ignoreBlankLines)
+            task.excludeTestFiles.convention(extension.fileLength.excludeTestFiles)
+            task.excludedPaths.convention(extension.fileLength.excludedPaths)
+            task.suffixes.convention(extension.fileLength.suffixes)
+            task.excludedDirectories.convention(extension.excludedDirectories)
+            task.failOnViolation.convention(extension.failOnViolation)
             task.jsonOutput.convention(false)
             task.noFail.convention(false)
             task.outputs.upToDateWhen { false }
@@ -444,6 +483,13 @@ class KotlinLinterPlugin : Plugin<Project> {
         task.lineLengthEnabled.convention(extension.lineLength.enabled)
         task.maxLength.convention(extension.lineLength.maxLength)
         task.lineLengthSuffixes.convention(extension.lineLength.suffixes)
+        task.fileLengthEnabled.convention(extension.fileLength.enabled)
+        task.maxFileLines.convention(extension.fileLength.maxLines)
+        task.fileLengthIgnoreComments.convention(extension.fileLength.ignoreComments)
+        task.fileLengthIgnoreBlankLines.convention(extension.fileLength.ignoreBlankLines)
+        task.fileLengthExcludeTestFiles.convention(extension.fileLength.excludeTestFiles)
+        task.fileLengthExcludedPaths.convention(extension.fileLength.excludedPaths)
+        task.fileLengthSuffixes.convention(extension.fileLength.suffixes)
         task.unusedImportsEnabled.convention(extension.unusedImports.enabled)
         task.unusedImportsSuffixes.convention(extension.unusedImports.suffixes)
         task.unusedFunctionsEnabled.convention(extension.unusedFunctions.enabled)

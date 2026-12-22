@@ -5,6 +5,7 @@ import devtools.linter.complexity.ParsedFileResult
 import devtools.linter.conventions.CompiledForbiddenPattern
 import devtools.linter.conventions.ConventionOptions
 import devtools.linter.conventions.ForbiddenPatternCompiler
+import devtools.linter.filelength.FileLengthStreamScanner
 import devtools.linter.kdoc.KDocOptions
 import devtools.linter.linelength.LineLengthStreamScanner
 import devtools.linter.style.StyleOptions
@@ -20,6 +21,13 @@ data class LintRequest(
     val lineLengthEnabled: Boolean = true,
     val lineLengthSuffixes: Set<String> = LinterDefaults.LINE_LENGTH_SUFFIXES,
     val maxLineLength: Int = LinterDefaults.MAX_LINE_LENGTH,
+    val fileLengthEnabled: Boolean = true,
+    val maxFileLines: Int = LinterDefaults.MAX_FILE_LINES,
+    val fileLengthIgnoreComments: Boolean = true,
+    val fileLengthIgnoreBlankLines: Boolean = true,
+    val fileLengthExcludeTestFiles: Boolean = true,
+    val fileLengthExcludedPaths: Set<String> = emptySet(),
+    val fileLengthSuffixes: Set<String> = LinterDefaults.FILE_LENGTH_SUFFIXES,
     val unusedImportsEnabled: Boolean = true,
     val unusedImportsSuffixes: Set<String> = LinterDefaults.UNUSED_IMPORT_SUFFIXES,
     val unusedFunctionsEnabled: Boolean = true,
@@ -84,6 +92,7 @@ data class LintRequest(
             LintRequest(
                 complexityEnabled = false,
                 lineLengthEnabled = false,
+                fileLengthEnabled = false,
                 unusedImportsEnabled = false,
                 unusedFunctionsEnabled = false,
                 kdocEnabled = false,
@@ -100,6 +109,7 @@ object KotlinLinterEngine {
     private class FileLintResult(
         val complexityReports: List<FunctionReport>,
         val lineLengthViolations: List<LineLengthViolation>,
+        val fileLengthViolation: FileLengthViolation?,
         val unusedImports: List<UnusedImportViolation>,
         val unusedPrivateFunctions: List<UnusedFunctionViolation>,
         val nonPrivateDeclarations: List<DeclaredFunction>,
@@ -120,6 +130,7 @@ object KotlinLinterEngine {
     private data class FileRuleFlags(
         val runComplexity: Boolean,
         val runLineLength: Boolean,
+        val runFileLength: Boolean,
         val runUnusedImports: Boolean,
         val runUnusedFunctions: Boolean,
         val runKDoc: Boolean,
@@ -255,6 +266,7 @@ object KotlinLinterEngine {
     ): LintSummary {
         val complexityReports = ArrayList<FunctionReport>()
         val lineLengthViolations = ArrayList<LineLengthViolation>()
+        val fileLengthViolations = ArrayList<FileLengthViolation>()
         val unusedImports = ArrayList<UnusedImportViolation>()
         val unusedFunctions = ArrayList<UnusedFunctionViolation>()
         val kdocViolations = ArrayList<KDocViolation>()
@@ -266,6 +278,7 @@ object KotlinLinterEngine {
         for (result in perFileResults) {
             complexityReports.addAll(result.complexityReports)
             lineLengthViolations.addAll(result.lineLengthViolations)
+            result.fileLengthViolation?.let(fileLengthViolations::add)
             unusedImports.addAll(result.unusedImports)
             appendFilteredPrivateUnused(result.unusedPrivateFunctions, request, unusedFunctions)
             kdocViolations.addAll(result.kdocViolations)
@@ -283,6 +296,7 @@ object KotlinLinterEngine {
             analyzedFiles = fileCount,
             complexityReports = complexityReports,
             lineLengthViolations = lineLengthViolations,
+            fileLengthViolations = fileLengthViolations,
             unusedImports = unusedImports,
             unusedFunctions = unusedFunctions,
             kdocViolations = kdocViolations,
@@ -447,6 +461,15 @@ object KotlinLinterEngine {
             LineLengthStreamScanner(displayPath, request.maxLineLength)
         else
             null
+        val fileLengthScanner = if (flags.runFileLength)
+            FileLengthStreamScanner(
+                displayPath = displayPath,
+                maxLines = request.maxFileLines,
+                ignoreComments = request.fileLengthIgnoreComments,
+                ignoreBlankLines = request.fileLengthIgnoreBlankLines
+            )
+        else
+            null
         val kdocOptions = if (flags.runKDoc)
             activeOptions.kdocOptions
         else
@@ -473,6 +496,7 @@ object KotlinLinterEngine {
             conventionOptions = conventionOptions,
             activePatterns = activePatterns,
             lineScanner = lineScanner,
+            fileLengthScanner = fileLengthScanner,
             readerFactory = readerFactory
         )
 
@@ -485,6 +509,7 @@ object KotlinLinterEngine {
         return FileLintResult(
             complexityReports = parsed.complexityReports,
             lineLengthViolations = lineScanner?.finish() ?: emptyList(),
+            fileLengthViolation = fileLengthScanner?.finish(),
             unusedImports = parsed.unusedImports,
             unusedPrivateFunctions = parsed.unusedPrivateFunctions,
             nonPrivateDeclarations = parsed.nonPrivateDeclarations,
@@ -520,6 +545,7 @@ object KotlinLinterEngine {
         conventionOptions: ConventionOptions,
         activePatterns: List<CompiledForbiddenPattern>,
         lineScanner: LineLengthStreamScanner?,
+        fileLengthScanner: FileLengthStreamScanner?,
         readerFactory: ((Path) -> Reader)?
     ): ParsedFileResult =
         openFileReader(file, readerFactory)
@@ -539,10 +565,12 @@ object KotlinLinterEngine {
                         compiledPatterns = activePatterns
                     ) { chunk, offset, count ->
                         lineScanner?.feed(chunk, offset, count)
+                        fileLengthScanner?.feed(chunk, offset, count)
                     }
                 } else {
                     streamChunks(activeReader) { chunk, count ->
                         lineScanner?.feed(chunk, count)
+                        fileLengthScanner?.feed(chunk, count)
                     }
                     EMPTY_PARSED_RESULT
                 }
@@ -559,6 +587,7 @@ object KotlinLinterEngine {
         FileRuleFlags(
             runComplexity = shouldRunRule(request.complexityEnabled, displayPath, request.complexitySuffixes),
             runLineLength = shouldRunRule(request.lineLengthEnabled, displayPath, request.lineLengthSuffixes),
+            runFileLength = shouldRunFileLength(displayPath, request),
             runUnusedImports = shouldRunRule(
                 request.unusedImportsEnabled,
                 displayPath,
@@ -701,6 +730,19 @@ object KotlinLinterEngine {
     }
 
     /**
+     * Determines whether file-length checks should run on [displayPath] under [request].
+     *
+     * @param displayPath Relative display path.
+     * @param request Active lint configuration.
+     * @return True when file-length checks apply to [displayPath].
+     */
+    private fun shouldRunFileLength(displayPath: String, request: LintRequest): Boolean =
+        request.maxFileLines > 0 &&
+            shouldRunRule(request.fileLengthEnabled, displayPath, request.fileLengthSuffixes) &&
+            !(request.fileLengthExcludeTestFiles && isTestPath(displayPath)) &&
+            !isExcludedPath(displayPath, request.fileLengthExcludedPaths)
+
+    /**
      * Determines whether KDoc checks should run on [displayPath] under [request].
      *
      * @param displayPath Relative display path.
@@ -816,6 +858,8 @@ object KotlinLinterEngine {
             result.addAll(request.complexitySuffixes)
         if (request.lineLengthEnabled)
             result.addAll(request.lineLengthSuffixes)
+        if (request.fileLengthEnabled)
+            result.addAll(request.fileLengthSuffixes)
         if (request.unusedImportsEnabled)
             result.addAll(request.unusedImportsSuffixes)
         if (request.unusedFunctionsEnabled)

@@ -2,6 +2,7 @@ package devtools.linter.formatting
 
 import devtools.linter.ConstantOrderViolation
 import devtools.linter.ConventionViolation
+import devtools.linter.FileLengthViolation
 import devtools.linter.FunctionReport
 import devtools.linter.Increment
 import devtools.linter.KDocViolation
@@ -138,6 +139,54 @@ object LintReportFormatter {
         builder.append("  \"fileCount\": $affectedFiles,\n")
         builder.append("  \"violations\": [")
         appendLineLengthViolationsJson(builder, violations, "  ")
+        builder.append("]\n}")
+        return builder.toString()
+    }
+
+    /**
+     * Formats file-length violations as human-readable text.
+     *
+     * @param violations All detected file-length violations.
+     * @param maxLines Configured maximum line count per file.
+     * @return Rendered multi-line text report.
+     */
+    fun formatFileLengthText(
+        violations: List<FileLengthViolation>,
+        maxLines: Int
+    ): String {
+        val builder = StringBuilder()
+        for (violation in violations) {
+            val unitLabel = if (violation.codeLinesOnly)
+                "code lines"
+            else
+                "lines"
+            builder.append(
+                "${violation.path}:1: File has ${violation.lineCount} $unitLabel (max ${violation.maxLines}).\n"
+            )
+        }
+        if (builder.isNotEmpty())
+            builder.append('\n')
+        builder.append("${violations.size} file(s) exceeded $maxLines lines.")
+        return builder.toString()
+    }
+
+    /**
+     * Formats file-length violations as pretty-printed JSON.
+     *
+     * @param violations All detected file-length violations.
+     * @param maxLines Configured maximum line count per file.
+     * @return Indented JSON payload.
+     */
+    fun formatFileLengthJson(
+        violations: List<FileLengthViolation>,
+        maxLines: Int
+    ): String {
+        val builder = StringBuilder()
+        builder.append("{\n")
+        builder.append("  \"maxLines\": $maxLines,\n")
+        builder.append("  \"violationCount\": ${violations.size},\n")
+        builder.append("  \"violations\": [")
+        appendFileLengthViolationsJson(builder, violations, "  ")
         builder.append("]\n}")
         return builder.toString()
     }
@@ -439,6 +488,8 @@ object LintReportFormatter {
         maxComplexity: Int,
         lineLengthEnabled: Boolean,
         maxLength: Int,
+        fileLengthEnabled: Boolean = false,
+        maxFileLines: Int = 0,
         unusedImportsEnabled: Boolean = false,
         unusedFunctionsEnabled: Boolean = false,
         kdocEnabled: Boolean = false,
@@ -460,6 +511,8 @@ object LintReportFormatter {
                 formatLineLengthText(summary.lineLengthViolations, maxLength, countOnly = false)
             )
         }
+        if (fileLengthEnabled)
+            sections.add(formatFileLengthText(summary.fileLengthViolations, maxFileLines))
         if (unusedImportsEnabled)
             sections.add(formatUnusedImportsText(summary.unusedImports))
         if (unusedFunctionsEnabled)
@@ -585,6 +638,11 @@ object LintReportFormatter {
         builder.append("    \"fileCount\": $conventionFiles,\n")
         builder.append("    \"violations\": [")
         appendConventionViolationsJson(builder, summary.conventionViolations, "    ")
+        builder.append("]\n  },\n")
+        builder.append("  \"fileLength\": {\n")
+        builder.append("    \"violationCount\": ${summary.fileLengthViolations.size},\n")
+        builder.append("    \"violations\": [")
+        appendFileLengthViolationsJson(builder, summary.fileLengthViolations, "    ")
         builder.append("]\n  }\n}")
         return builder.toString()
     }
@@ -722,6 +780,38 @@ object LintReportFormatter {
             builder.append("$fieldIndent\"line\": ${violation.line},\n")
             builder.append("$fieldIndent\"length\": ${violation.length},\n")
             builder.append("$fieldIndent\"content\": ${jsonString(violation.content)}\n")
+            builder.append("$itemIndent}")
+            if (index < violations.lastIndex)
+                builder.append(',')
+            builder.append('\n')
+        }
+        builder.append(indent)
+    }
+
+    /**
+     * Appends JSON elements for file-length [violations] inside an array literal.
+     *
+     * @param builder Output JSON buffer.
+     * @param violations Violations to serialize.
+     * @param indent Base indentation prefix.
+     */
+    private fun appendFileLengthViolationsJson(
+        builder: StringBuilder,
+        violations: List<FileLengthViolation>,
+        indent: String
+    ) {
+        if (violations.isEmpty())
+            return
+
+        val itemIndent = "$indent  "
+        val fieldIndent = "$indent    "
+        builder.append('\n')
+        violations.forEachIndexed { index, violation ->
+            builder.append("$itemIndent{\n")
+            builder.append("$fieldIndent\"path\": ${jsonString(violation.path)},\n")
+            builder.append("$fieldIndent\"lineCount\": ${violation.lineCount},\n")
+            builder.append("$fieldIndent\"maxLines\": ${violation.maxLines},\n")
+            builder.append("$fieldIndent\"codeLinesOnly\": ${violation.codeLinesOnly}\n")
             builder.append("$itemIndent}")
             if (index < violations.lastIndex)
                 builder.append(',')
