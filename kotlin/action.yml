@@ -27,9 +27,9 @@ inputs:
     required: false
     default: '.'
   submodule-path:
-    description: 'Relative path where the kotlin-linter submodule is mounted'
+    description: 'Relative path where the kotlin linter submodule directory is mounted'
     required: false
-    default: 'tools/kotlin-linter'
+    default: 'tools/linter/kotlin'
   fail-on-violation:
     description: 'Fail the workflow step when lint violations are detected'
     required: false
@@ -46,14 +46,18 @@ runs:
         distribution: ${{ inputs.java-distribution }}
         cache: gradle
 
-    - name: Ensure kotlin-linter submodule is initialized
+    - name: Ensure linter submodule is initialized
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
         SUBMODULE_PATH: ${{ inputs.submodule-path }}
       run: |
         if [[ -n "$SUBMODULE_PATH" && ! -f "$SUBMODULE_PATH/settings.gradle.kts" ]]; then
-          git submodule update --init --recursive "$SUBMODULE_PATH"
+          parent_path="$SUBMODULE_PATH"
+          if [[ "$SUBMODULE_PATH" == */kotlin ]]; then
+            parent_path="${SUBMODULE_PATH%/kotlin}"
+          fi
+          git submodule update --init --recursive "$parent_path"
         fi
 
     - name: Run Kotlin Linter

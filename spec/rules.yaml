@@ -1,0 +1,147 @@
+# Canonical shared rule contract for Shikkanime/linter (Kotlin + Dart).
+# Each implementation stays native for maximum speed and IDE/build integration
+# while keeping rule semantics, defaults, and report formats aligned.
+
+version: 1
+
+output_formats:
+  - grouped
+  - flat
+  - summary
+  - json
+  - compact-json
+
+rules:
+  cognitive_complexity:
+    description: Sonar S3776 cognitive complexity limit per function or method.
+    defaults:
+      enabled: true
+      max_complexity: 15
+    kotlin:
+      status: implemented
+      rule: complexity
+    dart:
+      status: implemented
+      rule: cognitive_complexity
+      extra_options:
+        split_test_callbacks: true
+
+  max_condition_operands:
+    description: Maximum number of boolean operands (&& / ||) in a condition.
+    defaults:
+      enabled: true
+      max_operands: 3
+    kotlin:
+      status: implemented
+      rule: style.maxConditionOperands
+    dart:
+      status: implemented
+      rule: max_condition_operands
+
+  mergeable_if_return:
+    description: Merge consecutive simple if (...) return guards with identical return values.
+    defaults:
+      enabled: true
+    kotlin:
+      status: implemented
+      rule: style.mergeableIfReturn
+    dart:
+      status: implemented
+      rule: mergeable_if_return
+
+  consecutive_filter_where:
+    description: Combine consecutive .filter() / .where() calls into a single pass.
+    defaults:
+      enabled: true
+    kotlin:
+      status: implemented
+      rule: style.consecutiveFilter
+    dart:
+      status: implemented
+      rule: consecutive_where
+
+  filter_where_not_null:
+    description: Replace null-filtering predicates with filterNotNull() / .nonNulls.
+    defaults:
+      enabled: true
+    kotlin:
+      status: implemented
+      rule: style.filterNotNull
+    dart:
+      status: implemented
+      rule: where_not_null
+
+  constant_order:
+    description: Place constants before non-const properties and methods.
+    defaults:
+      enabled: true
+    kotlin:
+      status: implemented
+      rule: constantOrder
+    dart:
+      status: implemented
+      rule: constant_order
+
+  documentation:
+    description: Require complete doc comments (KDoc / Effective Dart ///) on declarations.
+    defaults:
+      enabled: true
+      include_private: true
+      exclude_test_files: true
+    kotlin:
+      status: implemented
+      rule: kdoc
+      notes: Requires summary, @param, @return; forbids @see and property KDoc.
+    dart:
+      status: implemented
+      rule: dartdoc
+      notes: Requires ///, [param] links, public types/fields, and private callables; forbids /** */ and Javadoc tags.
+
+  unused_functions:
+    description: Detect unreferenced private (and optionally public) functions and methods.
+    defaults:
+      enabled: true
+    kotlin:
+      status: implemented
+      rule: unusedFunctions
+      check_public_default: true
+    dart:
+      status: implemented
+      rule: unused_functions
+      check_public_default: false
+
+  max_file_lines:
+    description: Limit effective code lines per source file (excluding comments, blank lines, and tests).
+    defaults:
+      enabled: true
+      max_lines: 500
+      ignore_comments: true
+      ignore_blank_lines: true
+      exclude_test_files: true
+    kotlin:
+      status: planned
+    dart:
+      status: implemented
+      rule: max_file_lines
+
+  line_length:
+    description: Limit code line length (excluding indentation and comments).
+    defaults:
+      max_length: 110
+    kotlin:
+      status: implemented
+      rule: lineLength
+    dart:
+      status: delegated
+      notes: Handled by `dart format` (page_width).
+
+  conventions:
+    description: Project-specific forbidden paths, patterns, and DTO conventions.
+    defaults:
+      enabled: true
+    kotlin:
+      status: implemented
+      rule: conventions
+    dart:
+      status: implemented
+      rule: conventions

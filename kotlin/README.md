@@ -46,8 +46,8 @@ mounted as a Git submodule across multiple projects.
 
 ```kotlin
 pluginManagement {
-    if (file("tools/kotlin-linter/settings.gradle.kts").isFile)
-        includeBuild("tools/kotlin-linter")
+    if (file("tools/linter/kotlin/settings.gradle.kts").isFile)
+        includeBuild("tools/linter/kotlin")
 }
 ```
 
@@ -179,7 +179,7 @@ kotlinLinter {
 Add this repository as a Git submodule (use HTTPS so CI and Dependabot can fetch it without SSH keys):
 
 ```bash
-git submodule add -b master https://github.com/Shikkanime/kotlin-linter.git tools/kotlin-linter
+git submodule add -b master https://github.com/Shikkanime/linter.git tools/linter
 ```
 
 To keep the submodule automatically updated across projects, add the `gitsubmodules` ecosystem in `.github/dependabot.yml`:
@@ -212,13 +212,15 @@ jobs:
           submodules: true
 
       - name: Run Kotlin Linter
-        uses: Shikkanime/kotlin-linter@master
+        uses: Shikkanime/linter@master
+        with:
+          mode: kotlin
 ```
 
 Supported inputs:
 - `java-version` (default `'25'`), `java-distribution` (default `'corretto'`), `setup-java` (default `'true'`)
 - `task` (default `'lintKotlin'`), `args` (default `''`), `working-directory` (default `'.'`)
-- `submodule-path` (default `'tools/kotlin-linter'`), `fail-on-violation` (default `'true'`)
+- `submodule-path` (default `'tools/linter/kotlin'`), `fail-on-violation` (default `'true'`)
 
 ## Portability & Testing
 

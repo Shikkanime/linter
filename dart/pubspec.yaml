@@ -4,7 +4,7 @@ description: >-
   unused functions, conventions) with CLI, GitHub Action, and native
   analysis_server_plugin.
 version: 0.1.0
-repository: https://github.com/Shikkanime/dart-linter
+repository: https://github.com/Shikkanime/linter
 
 environment:
   sdk: ^3.13.0

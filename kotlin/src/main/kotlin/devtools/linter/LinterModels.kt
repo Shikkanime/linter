@@ -125,6 +125,7 @@ object LinterDefaults {
         "node_modules",
         "generated",
         "guidelines",
-        "kotlin-linter"
+        "kotlin-linter",
+        "linter"
     )
 }

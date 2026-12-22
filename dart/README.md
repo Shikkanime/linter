@@ -1,6 +1,6 @@
 # Dart Linter
 
-Fast, standalone Dart AST linter modeled on [`Shikkanime/kotlin-linter`](https://github.com/Shikkanime/kotlin-linter). It runs in a single parse pass per file via `package:analyzer` and can be used as:
+Fast, standalone Dart AST linter modeled on [`Shikkanime/linter`](https://github.com/Shikkanime/linter) (`kotlin/`). It runs in a single parse pass per file via `package:analyzer` and can be used as:
 
 - A **CLI** for local checks and CI pipelines
 - A **composite GitHub Action** (`action.yml`) requiring no submodule
@@ -124,10 +124,11 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Run Dart Linter
-        uses: Shikkanime/dart-linter@master
+        uses: Shikkanime/linter@master
         with:
-          working-directory: .
-          args: '--explain'
+          mode: dart
+          dart-working-directory: .
+          dart-args: '--explain'
 ```
 
 Supported inputs: `dart-sdk` (`stable`), `setup-dart` (`true`), `working-directory` (`.`), `args` (`''`), `fail-on-violation` (`true`), `run-format` (`false`), `run-analyze` (`false`).
@@ -142,8 +143,9 @@ include: package:lints/recommended.yaml
 plugins:
   dart_linter:
     git:
-      url: https://github.com/Shikkanime/dart-linter.git
+      url: https://github.com/Shikkanime/linter.git
       ref: master
+      path: dart
 ```
 
 The plugin automatically discovers `dart_linter.yaml` by walking upward from the analyzed file and caches parsed configurations across edits. Restart the Dart Analysis Server after pulling updates.
