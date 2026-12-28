@@ -426,6 +426,7 @@ abstract class LintKotlinTask : DefaultTask() {
      * @param format Selected [LintOutputFormat].
      * @param resolvedComplexity Effective cognitive complexity limit.
      * @param resolvedLength Effective line length limit.
+     * @param resolvedFileLines Effective maximum effective lines per file.
      * @param maxFiles Effective file cap (`0` for unlimited).
      * @return Rendered report text or JSON payload.
      */
@@ -506,6 +507,7 @@ abstract class LintKotlinTask : DefaultTask() {
      * Builds a [LintRequest] from the task's configured inputs and CLI overrides.
      *
      * @param resolvedLength Effective line length limit.
+     * @param resolvedFileLines Effective maximum effective lines per file.
      * @param cliPaths Explicit target paths passed via `--paths`.
      * @return Populated [LintRequest].
      */
