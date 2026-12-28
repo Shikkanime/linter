@@ -10,6 +10,24 @@ import devtools.linter.UnusedFunctionViolation
 import devtools.linter.UnusedImportViolation
 import devtools.linter.unused.DeclaredFunction
 
+internal data class DeclaredType(
+    val simpleName: String,
+    val qualifiedName: String,
+    val packageName: String,
+    val moduleRoot: String,
+    val isFunInterface: Boolean
+)
+
+internal data class ExtensionDeclaration(
+    val path: String,
+    val packageName: String,
+    val moduleRoot: String,
+    val receiverSimpleName: String,
+    val receiverQualifiedName: String,
+    val memberName: String,
+    val line: Int
+)
+
 internal data class ParsedFileResult(
     val complexityReports: List<FunctionReport>,
     val unusedImports: List<UnusedImportViolation>,
@@ -20,7 +38,10 @@ internal data class ParsedFileResult(
     val constantOrderViolations: List<ConstantOrderViolation> = emptyList(),
     val nestedClassOrderViolations: List<NestedClassOrderViolation> = emptyList(),
     val styleViolations: List<StyleViolation> = emptyList(),
-    val conventionViolations: List<ConventionViolation> = emptyList()
+    val conventionViolations: List<ConventionViolation> = emptyList(),
+    val declaredTypes: List<DeclaredType> = emptyList(),
+    val extensionDeclarations: List<ExtensionDeclaration> = emptyList(),
+    val explicitImportPackages: Map<String, String> = emptyMap()
 )
 
 internal data class DeclarationState(

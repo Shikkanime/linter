@@ -26,6 +26,7 @@ class DartLinterPlugin extends Plugin {
       UnusedPrivateFunctionsAnalysisRule(_configCache),
     );
     registry.registerWarningRule(MaxFileLinesAnalysisRule(_configCache));
+    registry.registerWarningRule(SameModuleExtensionAnalysisRule(_configCache));
     registry.registerWarningRule(ConventionsAnalysisRule(_configCache));
   }
 }

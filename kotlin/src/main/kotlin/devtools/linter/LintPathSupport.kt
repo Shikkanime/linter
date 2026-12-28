@@ -219,6 +219,36 @@ internal object LintPathSupport {
         suffixes.any { suffix -> path.endsWith(suffix) }
 
     /**
+     * Extracts the Gradle module and source-set root prefix for [displayPath].
+     *
+     * For example, `admin/src/main/kotlin/Foo.kt` yields `admin/src/main`,
+     * `src/test/kotlin/FooTest.kt` yields `src/test`, and flat paths yield `""`.
+     *
+     * @param displayPath Normalized relative display path using forward slashes.
+     * @return Module/source-set root key used to group same-module declarations.
+     */
+    fun moduleRoot(displayPath: String): String {
+        val normalized = displayPath.replace('\\', '/')
+        val markerIndex = normalized.indexOf("/src/")
+        if (markerIndex >= 0) {
+            val sourceSetStart = markerIndex + "/src/".length
+            val nextSlash = normalized.indexOf('/', sourceSetStart)
+            return if (nextSlash >= 0)
+                normalized.substring(0, nextSlash)
+            else
+                normalized
+        }
+        if (normalized.startsWith("src/")) {
+            val nextSlash = normalized.indexOf('/', "src/".length)
+            return if (nextSlash >= 0)
+                normalized.substring(0, nextSlash)
+            else
+                normalized
+        }
+        return ""
+    }
+
+    /**
      * Collects the union of filename suffixes across all rules enabled in [request].
      *
      * @param request Active lint configuration.

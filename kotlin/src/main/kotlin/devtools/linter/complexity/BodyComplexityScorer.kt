@@ -111,6 +111,11 @@ internal class BodyComplexityScorer(
         }
     }
 
+    internal val controlFlow = BodyControlFlowScorer(this)
+    internal val constructs = BodyConstructScorer(this)
+    internal val operands = BodyOperandScorer(this)
+    internal val identifiers = BodyIdentifierScorer(this)
+
     private var collected: ArrayList<Increment>? = null
     internal var collectingConditionOps: Boolean = false
     internal var conditionOpCount: Int = 0
@@ -170,7 +175,7 @@ internal class BodyComplexityScorer(
                     tokens.advance()
                     continue
                 }
-                if (isIndentationActive())
+                if (operands.isIndentationActive())
                     reportedInnerIndent = collector?.checkBlockChildIndent(
                         tokens = tokens,
                         openLine = openLine,
@@ -193,7 +198,7 @@ internal class BodyComplexityScorer(
             }
             if (isLambda)
                 lambdaTracker?.exitLambda(tokens, collector)
-            if (isIndentationActive())
+            if (operands.isIndentationActive())
                 collector?.checkClosingBraceIndent(tokens, openLine, baseIndent)
             if (tokens.kind == TokenKind.RBRACE)
                 tokens.advance()
@@ -267,7 +272,7 @@ internal class BodyComplexityScorer(
         allowComma: Boolean,
         stopAtAccessor: Boolean = false
     ) {
-        scoreLogicalChain(
+        constructs.scoreLogicalChain(
             nesting = nesting,
             inheritedOp = null,
             allowComma = allowComma,
@@ -297,13 +302,13 @@ internal class BodyComplexityScorer(
      */
     internal fun scoreStatement(nesting: Int) {
         when (tokens.kind) {
-            TokenKind.KW_IF -> scoreIf(nesting, isElseIf = false)
-            TokenKind.KW_WHEN -> scoreWhen(nesting)
-            TokenKind.KW_FOR -> scoreLoopWithHeader(nesting, "for")
-            TokenKind.KW_WHILE -> scoreLoopWithHeader(nesting, "while")
-            TokenKind.KW_DO -> scoreDoWhile(nesting)
-            TokenKind.KW_TRY -> scoreTry(nesting)
-            TokenKind.KW_FUN -> scoreNestedFunction(nesting)
+            TokenKind.KW_IF -> controlFlow.scoreIf(nesting, isElseIf = false)
+            TokenKind.KW_WHEN -> constructs.scoreWhen(nesting)
+            TokenKind.KW_FOR -> constructs.scoreLoopWithHeader(nesting, "for")
+            TokenKind.KW_WHILE -> constructs.scoreLoopWithHeader(nesting, "while")
+            TokenKind.KW_DO -> constructs.scoreDoWhile(nesting)
+            TokenKind.KW_TRY -> constructs.scoreTry(nesting)
+            TokenKind.KW_FUN -> constructs.scoreNestedFunction(nesting)
             TokenKind.KW_VAL, TokenKind.KW_VAR -> scoreLocalProperty(nesting)
             TokenKind.KW_CLASS, TokenKind.KW_INTERFACE -> scoreLocalClass(nesting)
             else -> scoreExpression(nesting, allowComma = false)
@@ -357,8 +362,8 @@ internal class BodyComplexityScorer(
                 return true
             }
             TokenKind.SEMICOLON, TokenKind.RBRACE -> return true
-            TokenKind.LPAREN -> scoreParenGroup(nesting, inheritedOp = null)
-            TokenKind.LT -> skipTypeArgs()
+            TokenKind.LPAREN -> constructs.scoreParenGroup(nesting, inheritedOp = null)
+            TokenKind.LT -> constructs.skipTypeArgs()
             else -> {
                 if (tokens.hadNewlineBefore && isStatementStart(tokens.kind))
                     return true

@@ -3,6 +3,7 @@ package devtools.linter.complexity
 import devtools.linter.ConventionViolation
 import devtools.linter.FunctionReport
 import devtools.linter.Increment
+import devtools.linter.LintPathSupport
 import devtools.linter.conventions.ConventionOptions
 import devtools.linter.conventions.TokenPatternMatcher
 import devtools.linter.kdoc.KDocBuffer
@@ -116,6 +117,13 @@ internal class KotlinComplexityParser(
         )
     }
 
+    internal val containerHandler = ParserContainerHandler(this)
+    internal val containerHeader = ParserContainerHeader(this)
+    internal val functionHandler = ParserFunctionHandler(this)
+    internal val functionSignature = ParserFunctionSignature(this)
+    internal val propertyHandler = ParserPropertyHandler(this)
+    internal val headerAndAnnotations = ParserHeaderAndAnnotations(this)
+
     private val reports = ArrayList<FunctionReport>()
     internal val collector = LintViolationCollector(displayPath)
     private var preImportIdentifiers: ArrayList<String>? = null
@@ -138,6 +146,17 @@ internal class KotlinComplexityParser(
     internal var lastFunctionNameWasBacktick: Boolean = false
     internal var lastFunctionHasTypeParams: Boolean = false
     internal var lastFunctionHasDefaultParam: Boolean = false
+    internal val moduleRoot: String = LintPathSupport.moduleRoot(displayPath)
+    internal var currentPackageName: String = ""
+    internal var declaredTypes: ArrayList<DeclaredType>? = null
+    internal var extensionDeclarations: ArrayList<ExtensionDeclaration>? = null
+    internal var explicitImportPackages: HashMap<String, String>? = null
+    internal val fnTypeParamScratch: ArrayList<String> = ArrayList(4)
+    internal val receiverSegmentsScratch: ArrayList<String> = ArrayList(4)
+    internal var lastExtensionReceiverSimple: String? = null
+    internal var lastExtensionReceiverQualified: String? = null
+    internal var lastPropReceiverSimple: String? = null
+    internal var lastPropReceiverQualified: String? = null
 
     /**
      * Parses declarations from [tokens] in a single streaming pass and returns all enabled rule outputs.
@@ -169,7 +188,10 @@ internal class KotlinComplexityParser(
             constantOrderViolations = collector.constantOrderList(),
             nestedClassOrderViolations = collector.nestedClassOrderList(),
             styleViolations = collector.styleList(),
-            conventionViolations = conventions
+            conventionViolations = conventions,
+            declaredTypes = declaredTypes ?: emptyList(),
+            extensionDeclarations = extensionDeclarations ?: emptyList(),
+            explicitImportPackages = explicitImportPackages ?: emptyMap()
         )
     }
 
@@ -253,7 +275,7 @@ internal class KotlinComplexityParser(
     ): Boolean {
         var reportedInnerIndent = false
         if (isEnumBody)
-            reportedInnerIndent = parseEnumEntries(scope, openLine, baseIndent)
+            reportedInnerIndent = containerHeader.parseEnumEntries(scope, openLine, baseIndent)
 
         val state = DeclarationState()
         val orderState = BlockOrderState(hasMockKExtension = enclosingMockKExtension)
@@ -336,8 +358,8 @@ internal class KotlinComplexityParser(
         if (styleOptions.enabled && styleOptions.indentation && !state.suppressed)
             collector.checkLineIndentation(tokens)
         when (tokens.kind) {
-            TokenKind.KW_PACKAGE -> parsePackageHeader()
-            TokenKind.KW_IMPORT -> parseImportHeader()
+            TokenKind.KW_PACKAGE -> headerAndAnnotations.parsePackageHeader()
+            TokenKind.KW_IMPORT -> headerAndAnnotations.parseImportHeader()
             TokenKind.AT -> stepAnnotationDeclaration(scope, state)
             TokenKind.KW_COMPANION -> stepCompanionKeyword(state)
             TokenKind.KW_ENUM -> stepEnumKeyword(state)
@@ -345,28 +367,28 @@ internal class KotlinComplexityParser(
             TokenKind.KW_INTERFACE,
             TokenKind.KW_OBJECT -> {
                 markDeclarationStartIfUnset(state)
-                handleContainerDeclaration(scope, state, orderState)
+                containerHandler.handleContainerDeclaration(scope, state, orderState)
             }
             TokenKind.KW_FUN -> {
                 markDeclarationStartIfUnset(state)
-                parseMemberFunction(scope, state, orderState)
-                resetDeclarationState(state)
+                functionHandler.parseMemberFunction(scope, state, orderState)
+                headerAndAnnotations.resetDeclarationState(state)
             }
             TokenKind.KW_VAL,
-            TokenKind.KW_VAR -> handlePropertyDeclaration(scope, state, orderState)
+            TokenKind.KW_VAR -> propertyHandler.handlePropertyDeclaration(scope, state, orderState)
             TokenKind.KW_CONSTRUCTOR -> stepConstructorDeclaration(scope, state, orderState)
             TokenKind.KW_INIT -> stepInitDeclaration(scope, state, orderState)
             TokenKind.KW_TYPEALIAS -> {
-                skipTypeAlias()
-                resetDeclarationState(state)
+                functionHandler.skipTypeAlias()
+                headerAndAnnotations.resetDeclarationState(state)
             }
             TokenKind.LBRACE -> {
-                skipBalanced(TokenKind.LBRACE, TokenKind.RBRACE)
-                resetDeclarationState(state)
+                headerAndAnnotations.skipBalanced(TokenKind.LBRACE, TokenKind.RBRACE)
+                headerAndAnnotations.resetDeclarationState(state)
             }
-            TokenKind.IDENTIFIER -> stepDeclarationIdentifier(scope, state)
+            TokenKind.IDENTIFIER -> headerAndAnnotations.stepDeclarationIdentifier(scope, state)
             else -> {
-                resetDeclarationState(state)
+                headerAndAnnotations.resetDeclarationState(state)
                 tokens.advance()
             }
         }
@@ -380,7 +402,7 @@ internal class KotlinComplexityParser(
      */
     private fun stepAnnotationDeclaration(scope: List<String>, state: DeclarationState) {
         markDeclarationStartIfUnset(state)
-        skipAnnotation(state, isTopLevel = scope.isEmpty())
+        headerAndAnnotations.skipAnnotation(state, isTopLevel = scope.isEmpty())
     }
 
     /**
@@ -423,8 +445,8 @@ internal class KotlinComplexityParser(
     ) {
         orderState.seenNonConstantMember = true
         orderState.seenNonNestedMember = true
-        parseSecondaryConstructor(scope, state.suppressed)
-        resetDeclarationState(state)
+        functionHandler.parseSecondaryConstructor(scope, state.suppressed)
+        headerAndAnnotations.resetDeclarationState(state)
     }
 
     /**
@@ -441,8 +463,8 @@ internal class KotlinComplexityParser(
     ) {
         orderState.seenNonConstantMember = true
         orderState.seenNonNestedMember = true
-        parseClassInitializer(scope, state.suppressed)
-        resetDeclarationState(state)
+        functionHandler.parseClassInitializer(scope, state.suppressed)
+        headerAndAnnotations.resetDeclarationState(state)
     }
 
     /**

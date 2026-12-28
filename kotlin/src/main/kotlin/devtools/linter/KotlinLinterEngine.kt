@@ -1,6 +1,8 @@
 package devtools.linter
 
 import devtools.linter.complexity.CognitiveComplexityRule
+import devtools.linter.complexity.DeclaredType
+import devtools.linter.complexity.ExtensionDeclaration
 import devtools.linter.complexity.ParsedFileResult
 import devtools.linter.conventions.CompiledForbiddenPattern
 import devtools.linter.conventions.ConventionOptions
@@ -8,6 +10,8 @@ import devtools.linter.conventions.ForbiddenPatternCompiler
 import devtools.linter.filelength.FileLengthStreamScanner
 import devtools.linter.kdoc.KDocOptions
 import devtools.linter.linelength.LineLengthStreamScanner
+import devtools.linter.style.FileExtensionIndex
+import devtools.linter.style.SameModuleExtensionEvaluator
 import devtools.linter.style.StyleOptions
 import devtools.linter.unused.DeclaredFunction
 import java.io.File
@@ -28,7 +32,10 @@ object KotlinLinterEngine {
         val constantOrderViolations: List<ConstantOrderViolation>,
         val nestedClassOrderViolations: List<NestedClassOrderViolation>,
         val styleViolations: List<StyleViolation>,
-        val conventionViolations: List<ConventionViolation>
+        val conventionViolations: List<ConventionViolation>,
+        val declaredTypes: List<DeclaredType> = emptyList(),
+        val extensionDeclarations: List<ExtensionDeclaration> = emptyList(),
+        val explicitImportPackages: Map<String, String> = emptyMap()
     )
 
     private data class ActiveAnalysisOptions(
@@ -148,6 +155,7 @@ object KotlinLinterEngine {
                 consecutiveFilter = request.styleConsecutiveFilter,
                 filterNotNull = request.styleFilterNotNull,
                 functionalInterface = request.styleFunctionalInterface,
+                sameModuleExtension = request.styleSameModuleExtension,
                 maxConditionOperands = request.styleMaxConditionOperands
             )
         } else {
@@ -201,6 +209,17 @@ object KotlinLinterEngine {
 
         if (request.unusedFunctionsEnabled)
             appendCrossFileUnusedFunctions(perFileResults, request, unusedFunctions)
+
+        if (request.styleEnabled && request.styleSameModuleExtension) {
+            val extensionFiles = perFileResults.map { result ->
+                FileExtensionIndex(
+                    declaredTypes = result.declaredTypes,
+                    extensionDeclarations = result.extensionDeclarations,
+                    explicitImportPackages = result.explicitImportPackages
+                )
+            }
+            SameModuleExtensionEvaluator.evaluate(extensionFiles, styleViolations)
+        }
 
         val elapsedMillis = (System.nanoTime() - startNanos) / 1_000_000L
         return LintSummary(
@@ -414,7 +433,10 @@ object KotlinLinterEngine {
             constantOrderViolations = parsed.constantOrderViolations,
             nestedClassOrderViolations = parsed.nestedClassOrderViolations,
             styleViolations = parsed.styleViolations,
-            conventionViolations = combinedConventions
+            conventionViolations = combinedConventions,
+            declaredTypes = parsed.declaredTypes,
+            extensionDeclarations = parsed.extensionDeclarations,
+            explicitImportPackages = parsed.explicitImportPackages
         )
     }
 

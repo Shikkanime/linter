@@ -46,6 +46,7 @@ data class LintRequest(
     val styleConsecutiveFilter: Boolean = true,
     val styleFilterNotNull: Boolean = true,
     val styleFunctionalInterface: Boolean = true,
+    val styleSameModuleExtension: Boolean = true,
     val styleMaxConditionOperands: Int = LinterDefaults.MAX_CONDITION_OPERANDS,
     val styleSuffixes: Set<String> = LinterDefaults.STYLE_SUFFIXES,
     val conventionsEnabled: Boolean = true,

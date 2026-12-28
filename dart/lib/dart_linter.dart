@@ -10,6 +10,7 @@ export 'src/rules/constant_order_rule.dart';
 export 'src/rules/conventions_rule.dart';
 export 'src/rules/dartdoc_rule.dart';
 export 'src/rules/file_length_rule.dart';
+export 'src/rules/same_module_extension_rule.dart';
 export 'src/rules/style_rules.dart';
 export 'src/rules/unused_functions_rule.dart';
 export 'src/suppression.dart';

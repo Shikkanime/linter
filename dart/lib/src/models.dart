@@ -27,6 +27,9 @@ abstract final class RuleIds {
   /// Maximum effective line count per source file.
   static const String maxFileLines = 'max_file_lines';
 
+  /// Extensions targeting types declared in the same module or source set.
+  static const String sameModuleExtension = 'same_module_extension';
+
   /// Project-defined forbidden paths, patterns, and DTO conventions.
   static const String conventions = 'conventions';
 
@@ -41,6 +44,7 @@ abstract final class RuleIds {
     dartdoc,
     unusedFunctions,
     maxFileLines,
+    sameModuleExtension,
     conventions,
   ];
 }

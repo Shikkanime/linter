@@ -100,6 +100,10 @@ internal class KotlinTokenStream(
 
     var recordIdentifierUsage: Boolean = true
 
+    internal val triviaScanner = KotlinTokenTriviaScanner(this)
+    internal val literalScanner = KotlinTokenLiteralScanner(this)
+    internal val operatorScanner = KotlinTokenOperatorScanner(this)
+
     init {
         advance()
     }
@@ -156,12 +160,12 @@ internal class KotlinTokenStream(
         if (pendingResumeString) {
             pendingResumeString = false
             line = currentLine
-            scanStringBody(pendingResumeTriple, pendingResumeDollars)
+            literalScanner.scanStringBody(pendingResumeTriple, pendingResumeDollars)
             notifyTokenObservers()
             return kind
         }
 
-        skipWhitespaceAndComments()
+        triviaScanner.skipWhitespaceAndComments()
 
         val ch = peekChar()
         if (ch < 0) {
@@ -174,7 +178,7 @@ internal class KotlinTokenStream(
         lineIndent = currentLineIndent
         lineHasTab = currentLineHasTab
         atLineStart = false
-        if (ch == '}'.code && tryCloseTemplateExpression()) {
+        if (ch == '}'.code && literalScanner.tryCloseTemplateExpression()) {
             setToken(TokenKind.RBRACE, "}")
             notifyTokenObservers()
             return kind
@@ -250,28 +254,28 @@ internal class KotlinTokenStream(
      */
     private fun dispatchToken(ch: Char): Boolean {
         if (KotlinKeywordClassifier.isIdentifierStart(ch)) {
-            readIdentifierOrKeyword()
+            literalScanner.readIdentifierOrKeyword()
             return true
         }
         if (ch == '`') {
-            readBacktickIdentifier()
+            literalScanner.readBacktickIdentifier()
             return true
         }
         if (ch == '"') {
-            readStringLiteral(dollarCount = 1)
+            literalScanner.readStringLiteral(dollarCount = 1)
             return true
         }
         if (ch == '\'') {
-            readCharLiteral()
+            literalScanner.readCharLiteral()
             return true
         }
         if (ch == '$')
-            return readDollarOrMultiDollarString()
+            return literalScanner.readDollarOrMultiDollarString()
         if (ch in '0'..'9') {
-            readNumberLiteral()
+            literalScanner.readNumberLiteral()
             return true
         }
-        return readPunctuationOrOperator(ch)
+        return operatorScanner.readPunctuationOrOperator(ch)
     }
 
     /**
@@ -280,11 +284,11 @@ internal class KotlinTokenStream(
     internal fun consumeNewlineAware() {
         val ch = consumeChar()
         if (ch == '\n'.code) {
-            advanceNewlineMetrics()
+            triviaScanner.advanceNewlineMetrics()
         } else if (ch == '\r'.code) {
             if (peekChar() == '\n'.code)
                 consumeChar()
-            advanceNewlineMetrics()
+            triviaScanner.advanceNewlineMetrics()
         }
     }
 

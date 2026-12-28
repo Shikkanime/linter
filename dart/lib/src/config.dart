@@ -384,6 +384,9 @@ class LinterConfig {
   /// Maximum file length rule options.
   final MaxFileLinesConfig maxFileLines;
 
+  /// Same-module extension rule options.
+  final SimpleRuleConfig sameModuleExtension;
+
   /// Conventions rule options.
   final ConventionsConfig conventions;
 
@@ -392,8 +395,8 @@ class LinterConfig {
   /// Creates a [LinterConfig] with [exclude], [failOnViolation],
   /// [outputFormat], [complexity], [maxConditionOperands],
   /// [mergeableIfReturn], [consecutiveWhere], [whereNotNull],
-  /// [constantOrder], [dartdoc], [unusedFunctions], [maxFileLines], and
-  /// [conventions].
+  /// [constantOrder], [dartdoc], [unusedFunctions], [maxFileLines],
+  /// [sameModuleExtension], and [conventions].
   LinterConfig({
     this.exclude = defaultExcludeGlobs,
     this.failOnViolation = true,
@@ -407,6 +410,7 @@ class LinterConfig {
     this.dartdoc = const DartdocConfig(),
     this.unusedFunctions = const UnusedFunctionsConfig(),
     this.maxFileLines = const MaxFileLinesConfig(),
+    this.sameModuleExtension = const SimpleRuleConfig(),
     this.conventions = const ConventionsConfig(),
   }) : _excludeMatchers = exclude.map(compileGlob).toList(growable: false);
 
@@ -439,6 +443,9 @@ class LinterConfig {
       ),
       maxFileLines: MaxFileLinesConfig.fromYaml(
         _readMap(doc, 'max_file_lines'),
+      ),
+      sameModuleExtension: SimpleRuleConfig.fromYaml(
+        _readMap(doc, 'same_module_extension'),
       ),
       conventions: ConventionsConfig.fromYaml(_readMap(doc, 'conventions')),
     );
@@ -487,6 +494,7 @@ class LinterConfig {
     dartdoc: dartdoc,
     unusedFunctions: unusedFunctions,
     maxFileLines: maxFileLines ?? this.maxFileLines,
+    sameModuleExtension: sameModuleExtension,
     conventions: conventions,
   );
 

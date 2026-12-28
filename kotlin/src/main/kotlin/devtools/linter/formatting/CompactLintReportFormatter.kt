@@ -143,6 +143,8 @@ object CompactLintReportFormatter {
         "filter-not-null" to "replace .filter { it != null } / .map { it!! } with filterNotNull() or mapNotNull",
         "functional-interface" to "use 'fun interface' for single-function interfaces and " +
             "plain 'interface' when multiple functions are declared",
+        "same-module-extension" to "move same-module extension into the target class " +
+            "or a collaborating class",
         "missing-package" to "declare a package header",
         "forbidden-path-prefix" to "omit forbidden package prefix directory from path",
         "dto-nullable-default" to "remove '= null' default on nullable DTO property",
@@ -251,7 +253,7 @@ object CompactLintReportFormatter {
         explain: Boolean,
         maxFiles: Int = 0
     ): String {
-        val aggregated = buildAggregatedReport(summary, maxComplexity, maxLength)
+        val aggregated = CompactLintReportAggregator.buildAggregatedReport(summary, maxComplexity, maxLength)
         val builder = StringBuilder()
         if (aggregated.totalViolations == 0) {
             builder.append(
@@ -280,7 +282,7 @@ object CompactLintReportFormatter {
         maxComplexity: Int,
         maxFiles: Int = DEFAULT_SUMMARY_MAX_FILES
     ): String {
-        val aggregated = buildAggregatedReport(summary, maxComplexity, maxLength = 0)
+        val aggregated = CompactLintReportAggregator.buildAggregatedReport(summary, maxComplexity, maxLength = 0)
         if (aggregated.totalViolations == 0)
             return "OK: 0 violations in ${summary.analyzedFiles} file(s) (${summary.durationMillis} ms)"
 
@@ -323,15 +325,15 @@ object CompactLintReportFormatter {
         maxLength: Int,
         maxFiles: Int = 0
     ): String {
-        val aggregated = buildAggregatedReport(summary, maxComplexity, maxLength)
+        val aggregated = CompactLintReportAggregator.buildAggregatedReport(summary, maxComplexity, maxLength)
         val builder = StringBuilder()
         builder.append("{\"analyzedFiles\":${summary.analyzedFiles}")
         builder.append(",\"durationMillis\":${summary.durationMillis}")
         builder.append(",\"totalViolations\":${aggregated.totalViolations}")
         builder.append(",\"affectedFiles\":${aggregated.byFile.size}")
-        appendCompactCountsJson(builder, aggregated.countsByRule)
-        appendCompactByFileJson(builder, aggregated.byFile, maxFiles)
-        appendCompactRulesJson(builder, aggregated)
+        CompactLintReportAggregator.appendCompactCountsJson(builder, aggregated.countsByRule)
+        CompactLintReportAggregator.appendCompactByFileJson(builder, aggregated.byFile, maxFiles)
+        CompactLintReportAggregator.appendCompactRulesJson(builder, aggregated)
         builder.append('}')
         return builder.toString()
     }

@@ -31,7 +31,8 @@ buffered streaming pass (~20–40 ms on typical multi-module projects, < 100 ms 
   `filterNotNull()`/`mapNotNull` over `.filter { it != null }`, callable/method references over
   `{ it.member }` lambdas, chained calls after the first on new lines, functional interfaces
   (`kotlin:S6517`: `fun interface` for single abstract functions, plain `interface` when multiple
-  functions are declared), and boolean condition operand limits (max 3 operands in `if`/`while`,
+  functions are declared), same-module extensions (forbidding extensions targeting types declared
+  in the same module/source-set), and boolean condition operand limits (max 3 operands in `if`/`while`,
   one operand per line past 3).
 - **Conventions (`checkConventions`)**: enforces `package` declarations, forbidden path segments,
   DTO conventions (`= null` defaults on nullable properties, one DTO class per file), `internal`
@@ -141,6 +142,7 @@ kotlinLinter {
         consecutiveFilter.set(true)
         filterNotNull.set(true)
         functionalInterface.set(true)
+        sameModuleExtension.set(true)
         maxConditionOperands.set(3)
         suffixes.set(setOf(".kt"))
     }
