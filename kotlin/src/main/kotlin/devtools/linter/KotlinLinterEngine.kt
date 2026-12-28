@@ -60,6 +60,7 @@ data class LintRequest(
     val styleMergeableIfReturn: Boolean = true,
     val styleConsecutiveFilter: Boolean = true,
     val styleFilterNotNull: Boolean = true,
+    val styleFunctionalInterface: Boolean = true,
     val styleMaxConditionOperands: Int = LinterDefaults.MAX_CONDITION_OPERANDS,
     val styleSuffixes: Set<String> = LinterDefaults.STYLE_SUFFIXES,
     val conventionsEnabled: Boolean = true,
@@ -237,6 +238,7 @@ object KotlinLinterEngine {
                 mergeableIfReturn = request.styleMergeableIfReturn,
                 consecutiveFilter = request.styleConsecutiveFilter,
                 filterNotNull = request.styleFilterNotNull,
+                functionalInterface = request.styleFunctionalInterface,
                 maxConditionOperands = request.styleMaxConditionOperands
             )
         } else {

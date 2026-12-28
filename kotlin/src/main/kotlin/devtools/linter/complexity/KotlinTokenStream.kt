@@ -66,7 +66,7 @@ internal enum class TokenKind {
     OPERATOR
 }
 
-internal interface TokenObserver {
+internal fun interface TokenObserver {
     /**
      * Observes the newly read token in [tokens].
      *

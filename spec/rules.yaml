@@ -71,6 +71,19 @@ rules:
       status: implemented
       rule: where_not_null
 
+  functional_interface:
+    description: >-
+      Sonar kotlin:S6517: require fun interface for single-function interfaces and plain interface
+      when multiple functions are declared.
+    defaults:
+      enabled: true
+    kotlin:
+      status: implemented
+      rule: style.functionalInterface
+    dart:
+      status: not_applicable
+      notes: Functional (SAM) interfaces are a Kotlin-only language feature.
+
   constant_order:
     description: Place constants before non-const properties and methods.
     defaults:

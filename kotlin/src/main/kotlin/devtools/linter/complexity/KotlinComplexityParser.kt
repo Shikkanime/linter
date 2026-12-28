@@ -58,6 +58,7 @@ internal class KotlinComplexityParser(
         var visibility: String = "public",
         var isOverride: Boolean = false,
         var isOpenOrAbstract: Boolean = false,
+        var isSealedOrExternal: Boolean = false,
         var isConst: Boolean = false,
         var isTestAnnotated: Boolean = false,
         var isTestMethodAnnotated: Boolean = false,
@@ -73,9 +74,17 @@ internal class KotlinComplexityParser(
 
     private class ContainerValState(
         val isInterface: Boolean,
-        val isSerializable: Boolean
+        val isSerializable: Boolean,
+        val isFunInterface: Boolean = false
     ) {
         val immutableValNames: ArrayList<String> = ArrayList(8)
+        var totalFunctionCount: Int = 0
+        var abstractFunctionCount: Int = 0
+        var hasGenericAbstractFunction: Boolean = false
+        var hasDefaultParamAbstractFunction: Boolean = false
+        var abstractPropertyCount: Int = 0
+        var pendingPropNeedsGet: Boolean = false
+        var pendingPropNeedsSet: Boolean = false
     }
 
     private class ImmutableGetterInspector : TokenObserver {
@@ -410,6 +419,8 @@ internal class KotlinComplexityParser(
     private var lastPropNullableDefaultNull: Boolean = false
     private var lastPropHasInitializer: Boolean = false
     private var lastFunctionNameWasBacktick: Boolean = false
+    private var lastFunctionHasTypeParams: Boolean = false
+    private var lastFunctionHasDefaultParam: Boolean = false
 
     /**
      * Parses declarations from [tokens] in a single streaming pass and returns all enabled rule outputs.
@@ -737,12 +748,14 @@ internal class KotlinComplexityParser(
      * @param state Pending declaration state.
      * @param orderState Enclosing container ordering state.
      * @param overrideLine Optional start line when preceded by `fun` (`fun interface`).
+     * @param isFunInterface True when preceded by the `fun` modifier (`fun interface`).
      */
     private fun handleContainerDeclaration(
         scope: List<String>,
         state: DeclarationState,
         orderState: BlockOrderState,
-        overrideLine: Int? = null
+        overrideLine: Int? = null,
+        isFunInterface: Boolean = false
     ) {
         val isCompanionObject = tokens.kind == TokenKind.KW_OBJECT && state.pendingCompanion
         val containerKind = tokens.kind
@@ -758,6 +771,7 @@ internal class KotlinComplexityParser(
         val isNestedTest = state.isNestedTestAnnotated
         val hasDisplayName = state.hasDisplayName
         val isSerializable = state.hasSerializableAnnotation
+        val isSealedOrExternal = state.isSealedOrExternal
         val effectiveMockKExtension = orderState.hasMockKExtension || state.hasMockKExtension || suppressed
         val hasForbiddenSee = kdocOptions.enabled &&
             kdocOptions.forbidSee &&
@@ -797,6 +811,8 @@ internal class KotlinComplexityParser(
             containerLine = containerLine,
             headerIndent = headerIndent,
             isInterface = containerKind == TokenKind.KW_INTERFACE,
+            isFunInterface = isFunInterface,
+            isSealedOrExternal = isSealedOrExternal,
             isSerializable = isSerializable,
             isEnum = state.pendingEnum,
             suppressed = suppressed,
@@ -1036,6 +1052,7 @@ internal class KotlinComplexityParser(
 
         val propName = parseProperty(suppressed)
         val propEndLine = tokens.previousLine
+        recordInterfaceProperty(isVal)
         val immutableEligible = evaluateImmutablePropertyState(
             propName = propName,
             isVal = isVal,
@@ -1403,7 +1420,12 @@ internal class KotlinComplexityParser(
             }
             tokens.textEquals("open") ||
                 tokens.textEquals("abstract") -> state.isOpenOrAbstract = true
-            isExclusionModifier() -> state.excludedFromUnused = true
+            tokens.textEquals("sealed") -> state.isSealedOrExternal = true
+            isExclusionModifier() -> {
+                state.excludedFromUnused = true
+                if (tokens.textEquals("external"))
+                    state.isSealedOrExternal = true
+            }
         }
     }
 
@@ -1446,6 +1468,7 @@ internal class KotlinComplexityParser(
         state.visibility = "public"
         state.isOverride = false
         state.isOpenOrAbstract = false
+        state.isSealedOrExternal = false
         state.isConst = false
         state.isTestAnnotated = false
         state.isTestMethodAnnotated = false
@@ -1592,6 +1615,8 @@ internal class KotlinComplexityParser(
      * @param containerLine Opening line number of the container.
      * @param headerIndent Leading space indent of the container declaration header.
      * @param isInterface True for `interface` declarations.
+     * @param isFunInterface True for `fun interface` declarations.
+     * @param isSealedOrExternal True when modified with `sealed` or `external`.
      * @param isSerializable True when annotated with `@Serializable`.
      * @param isEnum True for `enum class` declarations.
      * @param suppressed True when annotated with `@Suppress`.
@@ -1604,22 +1629,28 @@ internal class KotlinComplexityParser(
         containerLine: Int,
         headerIndent: Int,
         isInterface: Boolean,
+        isFunInterface: Boolean,
+        isSealedOrExternal: Boolean,
         isSerializable: Boolean,
         isEnum: Boolean,
         suppressed: Boolean,
         effectiveMockKExtension: Boolean
     ): Boolean {
         val childScope = scope + name
-        val valState = ContainerValState(isInterface = isInterface, isSerializable = isSerializable)
+        val valState = ContainerValState(
+            isInterface = isInterface,
+            isSerializable = isSerializable,
+            isFunInterface = isFunInterface
+        )
         containerStack.add(valState)
         try {
-            skipContainerHeader(childScope, suppressed)
+            val hasSuperTypes = skipContainerHeader(childScope, suppressed)
             if (tokens.kind != TokenKind.LBRACE)
                 return false
             val openLine = tokens.line
             val baseIndent = minOf(headerIndent, tokens.lineIndent)
             tokens.advance()
-            return parseDeclarationBlock(
+            val hadConstants = parseDeclarationBlock(
                 scope = childScope,
                 stopAtRBrace = true,
                 isEnumBody = isEnum,
@@ -1629,9 +1660,156 @@ internal class KotlinComplexityParser(
                 openLine = openLine,
                 baseIndent = baseIndent
             )
+            if (isInterface) {
+                checkFunctionalInterfaceStyle(
+                    valState = valState,
+                    qualifiedName = qualify(scope, name),
+                    containerLine = containerLine,
+                    hasSuperTypes = hasSuperTypes,
+                    isSealedOrExternal = isSealedOrExternal,
+                    suppressed = suppressed
+                )
+            }
+            return hadConstants
         } finally {
             containerStack.removeAt(containerStack.lastIndex)
         }
+    }
+
+    /**
+     * Records a direct property inside an enclosing interface as initially abstract.
+     *
+     * @param isVal True when declared with `val`, false for `var`.
+     */
+    private fun recordInterfaceProperty(isVal: Boolean) {
+        if (containerStack.isEmpty())
+            return
+        val container = containerStack[containerStack.lastIndex]
+        if (!container.isInterface)
+            return
+        container.abstractPropertyCount++
+        container.pendingPropNeedsGet = true
+        container.pendingPropNeedsSet = !isVal
+    }
+
+    /**
+     * Updates pending abstract-property state when an interface property accessor has a body.
+     *
+     * @param accessorWord Accessor keyword (`get` or `set`).
+     */
+    private fun recordInterfacePropertyAccessor(accessorWord: String) {
+        if (containerStack.isEmpty())
+            return
+        val container = containerStack[containerStack.lastIndex]
+        if (!container.isInterface)
+            return
+        val hadPending = container.pendingPropNeedsGet || container.pendingPropNeedsSet
+        if (accessorWord == "get")
+            container.pendingPropNeedsGet = false
+        else if (accessorWord == "set")
+            container.pendingPropNeedsSet = false
+        if (hadPending && !container.pendingPropNeedsGet && !container.pendingPropNeedsSet)
+            container.abstractPropertyCount--
+    }
+
+    /**
+     * Returns whether direct functions inside the current container must be tracked for SAM checks.
+     *
+     * @return True when the innermost container is an interface and the rule is enabled.
+     */
+    private fun isTrackingInterfaceFunctions(): Boolean {
+        if (!styleOptions.enabled || !styleOptions.functionalInterface || containerStack.isEmpty())
+            return false
+        return containerStack[containerStack.lastIndex].isInterface
+    }
+
+    /**
+     * Records function counts and SAM eligibility flags for a direct member of an interface.
+     *
+     * @param hasBody True when the function defines `{ ... }` or `= ...`.
+     * @param hasTypeParams True when the function declares its own `<...>` type parameters.
+     * @param hasDefaultParam True when any parameter declares a default value.
+     */
+    private fun recordInterfaceFunction(
+        hasBody: Boolean,
+        hasTypeParams: Boolean,
+        hasDefaultParam: Boolean
+    ) {
+        if (containerStack.isEmpty())
+            return
+        val container = containerStack[containerStack.lastIndex]
+        if (!container.isInterface)
+            return
+        container.totalFunctionCount++
+        if (hasBody)
+            return
+        container.abstractFunctionCount++
+        if (hasTypeParams)
+            container.hasGenericAbstractFunction = true
+        if (hasDefaultParam)
+            container.hasDefaultParamAbstractFunction = true
+    }
+
+    /**
+     * Emits `functional-interface` violations for single-function interfaces and multi-function
+     * `fun interface` declarations.
+     *
+     * @param valState Collected member metrics for the interface body.
+     * @param qualifiedName Scope-qualified interface name.
+     * @param containerLine One-based declaration line of the interface.
+     * @param hasSuperTypes True when the interface header declares supertypes.
+     * @param isSealedOrExternal True when modified with `sealed` or `external`.
+     * @param suppressed True when annotated with `@Suppress`.
+     */
+    private fun checkFunctionalInterfaceStyle(
+        valState: ContainerValState,
+        qualifiedName: String,
+        containerLine: Int,
+        hasSuperTypes: Boolean,
+        isSealedOrExternal: Boolean,
+        suppressed: Boolean
+    ) {
+        if (!styleOptions.enabled || !styleOptions.functionalInterface || suppressed)
+            return
+        if (valState.isFunInterface) {
+            if (valState.totalFunctionCount > 1) {
+                collector.addStyle(
+                    "functional-interface",
+                    containerLine,
+                    "Functional interface '$qualifiedName' declares ${valState.totalFunctionCount} " +
+                        "functions; declare it as a regular 'interface' instead."
+                )
+            }
+            return
+        }
+        if (canBeFunctionalInterface(valState, hasSuperTypes, isSealedOrExternal)) {
+            collector.addStyle(
+                "functional-interface",
+                containerLine,
+                "Interface '$qualifiedName' has a single abstract function; " +
+                    "declare it as a 'fun interface'."
+            )
+        }
+    }
+
+    /**
+     * Returns whether a regular interface satisfies all Kotlin constraints for `fun interface`.
+     *
+     * @param valState Collected member metrics for the interface body.
+     * @param hasSuperTypes True when the interface header declares supertypes.
+     * @param isSealedOrExternal True when modified with `sealed` or `external`.
+     * @return True when the interface can and should be declared as a `fun interface`.
+     */
+    private fun canBeFunctionalInterface(
+        valState: ContainerValState,
+        hasSuperTypes: Boolean,
+        isSealedOrExternal: Boolean
+    ): Boolean {
+        if (hasSuperTypes || isSealedOrExternal || valState.abstractPropertyCount > 0)
+            return false
+        if (valState.totalFunctionCount != 1 || valState.abstractFunctionCount != 1)
+            return false
+        return !valState.hasGenericAbstractFunction && !valState.hasDefaultParamAbstractFunction
     }
 
     /**
@@ -1657,14 +1835,16 @@ internal class KotlinComplexityParser(
      *
      * @param classScope Qualified scope of the container being parsed.
      * @param classSuppressed True when the container is `@Suppress`-annotated.
+     * @return True when the container header declared a supertype list.
      */
-    private fun skipContainerHeader(classScope: List<String>, classSuppressed: Boolean) {
+    private fun skipContainerHeader(classScope: List<String>, classSuppressed: Boolean): Boolean {
         if (tokens.kind == TokenKind.LT)
             skipAngleBrackets()
 
         skipOptionalPrimaryConstructor(classScope, classSuppressed)
 
-        if (tokens.kind == TokenKind.COLON) {
+        val hasSuperTypes = tokens.kind == TokenKind.COLON
+        if (hasSuperTypes) {
             tokens.advance()
             skipSuperTypeList(classSuppressed)
         }
@@ -1673,6 +1853,7 @@ internal class KotlinComplexityParser(
             tokens.advance()
             skipWhereClause()
         }
+        return hasSuperTypes
     }
 
     /**
@@ -2098,7 +2279,13 @@ internal class KotlinComplexityParser(
         tokens.advance()
         if (tokens.kind == TokenKind.KW_INTERFACE) {
             markDeclarationStartIfUnset(state)
-            handleContainerDeclaration(scope, state, orderState, overrideLine = funLine)
+            handleContainerDeclaration(
+                scope = scope,
+                state = state,
+                orderState = orderState,
+                overrideLine = funLine,
+                isFunInterface = true
+            )
             return
         }
 
@@ -2106,6 +2293,7 @@ internal class KotlinComplexityParser(
         orderState.seenNonNestedMember = true
         val fnName = readFunctionNameBeforeParams()
         val fnNameBacktick = lastFunctionNameWasBacktick
+        val fnHasTypeParams = lastFunctionHasTypeParams
         val needsKDocCheck = shouldValidateKDoc(state, fnName)
         val hasAttachedKDoc = needsKDocCheck &&
             tokens.kdocBuffer?.isAttachedTo(state.startTokenIndex) == true
@@ -2114,12 +2302,16 @@ internal class KotlinComplexityParser(
         val hasForbiddenSee = hasForbiddenAttachedSee(needsKDocCheck, state)
 
         paramNamesScratch.clear()
+        lastFunctionHasDefaultParam = false
         if (tokens.kind == TokenKind.LPAREN) {
             if (hasAttachedKDoc)
                 readParameterNames(paramNamesScratch)
+            else if (isTrackingInterfaceFunctions())
+                readParameterNames(null)
             else
                 skipBalanced(TokenKind.LPAREN, TokenKind.RPAREN)
         }
+        val fnHasDefaultParam = lastFunctionHasDefaultParam
 
         val qualifiedName = qualify(scope, fnName ?: "<anonymous>")
         inspectSignatureAfterParams(fnName)
@@ -2136,6 +2328,7 @@ internal class KotlinComplexityParser(
         checkFunctionConventionsAndStyle(scope, state, fnName, fnNameBacktick, qualifiedName, funLine)
 
         val hasBody = bodyStart == TokenKind.LBRACE || bodyStart == TokenKind.EQ
+        recordInterfaceFunction(hasBody, fnHasTypeParams, fnHasDefaultParam)
         if (fnName != null && isRegisterableFunction(hasBody, fnName, state))
             registerDeclaredFunction(qualifiedName, fnName, funLine, state.visibility)
 
@@ -2180,12 +2373,13 @@ internal class KotlinComplexityParser(
     private fun inspectSignatureAfterParams(fnName: String?) {
         signatureInfo.hasExplicitReturnType = false
         var explicitUnit = false
-        if (tokens.kind == TokenKind.COLON) {
+        val hasColon = tokens.kind == TokenKind.COLON
+        if (hasColon) {
             signatureInfo.hasExplicitReturnType = true
             tokens.advance()
             explicitUnit = checkPlainUnitReturnType()
         }
-        val bodyStart = seekFunctionBodyStart()
+        val bodyStart = seekFunctionBodyStart(afterColon = hasColon && !explicitUnit)
         signatureInfo.bodyStart = bodyStart
         signatureInfo.isExplicitUnitReturn = explicitUnit
         val implicitBlockUnit = !signatureInfo.hasExplicitReturnType && bodyStart != TokenKind.EQ
@@ -2442,9 +2636,9 @@ internal class KotlinComplexityParser(
     /**
      * Reads top-level parameter identifiers from a function parameter list into [target].
      *
-     * @param target Reusable list populated with declared parameter names.
+     * @param target Optional reusable list populated with declared parameter names.
      */
-    private fun readParameterNames(target: MutableList<String>) {
+    private fun readParameterNames(target: MutableList<String>?) {
         tokens.advance()
         val state = ParamReadState()
         while (tokens.kind != TokenKind.EOF && state.parenDepth > 0)
@@ -2455,9 +2649,9 @@ internal class KotlinComplexityParser(
      * Processes one token inside a function parameter list, tracking depth and callable refs.
      *
      * @param state Mutable parameter parsing state.
-     * @param target Output list receiving parameter names.
+     * @param target Optional output list receiving parameter names.
      */
-    private fun stepParameterToken(state: ParamReadState, target: MutableList<String>) {
+    private fun stepParameterToken(state: ParamReadState, target: MutableList<String>?) {
         val current = tokens.kind
         if (current == TokenKind.LPAREN || current == TokenKind.RPAREN) {
             state.parenDepth += if (current == TokenKind.LPAREN)
@@ -2493,13 +2687,13 @@ internal class KotlinComplexityParser(
      *
      * @param current Current [TokenKind].
      * @param state Mutable parameter parsing state.
-     * @param target Output list receiving parameter names.
+     * @param target Optional output list receiving parameter names.
      * @return True when [current] was handled at top level.
      */
     private fun stepTopLevelParamToken(
         current: TokenKind,
         state: ParamReadState,
-        target: MutableList<String>
+        target: MutableList<String>?
     ): Boolean {
         when (current) {
             TokenKind.AT -> {
@@ -2521,6 +2715,7 @@ internal class KotlinComplexityParser(
                 return true
             }
             TokenKind.EQ -> {
+                lastFunctionHasDefaultParam = true
                 state.inDefault = true
                 state.expectingName = false
                 tokens.advance()
@@ -2536,16 +2731,16 @@ internal class KotlinComplexityParser(
      * Captures a parameter name if expected and not a parameter modifier (`vararg`, etc.).
      *
      * @param state Mutable parameter parsing state.
-     * @param target Output list receiving parameter names.
+     * @param target Optional output list receiving parameter names.
      * @return True when a parameter name was consumed.
      */
     private fun captureParamNameIfExpected(
         state: ParamReadState,
-        target: MutableList<String>
+        target: MutableList<String>?
     ): Boolean {
         if (!state.expectingName || state.inDefault || isParamModifier())
             return false
-        target.add(tokens.text)
+        target?.add(tokens.text)
         state.expectingName = false
         tokens.advance()
         state.prevKind = TokenKind.IDENTIFIER
@@ -2617,7 +2812,8 @@ internal class KotlinComplexityParser(
      * @return Simple function identifier, or null for anonymous functions.
      */
     private fun readFunctionNameBeforeParams(): String? {
-        if (tokens.kind == TokenKind.LT)
+        lastFunctionHasTypeParams = tokens.kind == TokenKind.LT
+        if (lastFunctionHasTypeParams)
             skipAngleBrackets()
 
         lastFunctionNameWasBacktick = false
@@ -2650,25 +2846,38 @@ internal class KotlinComplexityParser(
     /**
      * Advances past return types, annotations, and `where` clauses to the function body delimiter.
      *
+     * @param afterColon True when positioned immediately after `:` expecting a return type.
      * @return [TokenKind.LBRACE], [TokenKind.EQ], or [TokenKind.EOF] when bodyless.
      */
-    private fun seekFunctionBodyStart(): TokenKind {
+    private fun seekFunctionBodyStart(afterColon: Boolean = false): TokenKind {
+        var expectingType = afterColon
         while (tokens.kind != TokenKind.EOF) {
             when (tokens.kind) {
                 TokenKind.LBRACE -> return TokenKind.LBRACE
                 TokenKind.EQ -> return TokenKind.EQ
                 TokenKind.SEMICOLON, TokenKind.RBRACE -> return TokenKind.EOF
-                TokenKind.LPAREN -> skipBalanced(TokenKind.LPAREN, TokenKind.RPAREN)
-                TokenKind.LT -> skipAngleBrackets()
+                TokenKind.ARROW, TokenKind.DOT -> {
+                    tokens.advance()
+                    expectingType = true
+                }
+                TokenKind.LPAREN -> {
+                    skipBalanced(TokenKind.LPAREN, TokenKind.RPAREN)
+                    expectingType = false
+                }
+                TokenKind.LT -> {
+                    skipAngleBrackets()
+                    expectingType = false
+                }
                 TokenKind.AT -> {
                     if (tokens.hadNewlineBefore)
                         return TokenKind.EOF
                     skipAnnotation()
                 }
                 else -> {
-                    if (isSignatureDeclarationStopToken(tokens.kind))
+                    if (isSignatureDeclarationStopToken(tokens.kind, expectingType))
                         return TokenKind.EOF
                     tokens.advance()
+                    expectingType = false
                 }
             }
         }
@@ -2679,11 +2888,14 @@ internal class KotlinComplexityParser(
      * Returns whether [kind] starts a new declaration on a new line, ending a bodyless signature.
      *
      * @param kind Current [TokenKind].
+     * @param expectingType True when immediately after `:`, `->`, or `.` inside a return type.
      * @return True when [kind] introduces a following declaration after a newline.
      */
-    private fun isSignatureDeclarationStopToken(kind: TokenKind): Boolean {
+    private fun isSignatureDeclarationStopToken(kind: TokenKind, expectingType: Boolean): Boolean {
         if (!tokens.hadNewlineBefore)
             return false
+        if (kind == TokenKind.IDENTIFIER && isModifierWord(tokens.text))
+            return !tokens.textEquals("suspend") || !expectingType
         return when (kind) {
             TokenKind.KW_FUN,
             TokenKind.KW_VAL,
@@ -2902,6 +3114,7 @@ internal class KotlinComplexityParser(
 
         val bodyStart = seekFunctionBodyStart()
         if (bodyStart == TokenKind.LBRACE) {
+            recordInterfacePropertyAccessor(accessorWord)
             val increments = scoreFunctionBody(
                 functionName = null,
                 isBlock = true,
@@ -2911,6 +3124,7 @@ internal class KotlinComplexityParser(
             if (scoreComplexity)
                 recordReport(scope, "$propName.$accessorWord", accessorLine, increments)
         } else if (bodyStart == TokenKind.EQ) {
+            recordInterfacePropertyAccessor(accessorWord)
             val eqLine = tokens.line
             tokens.advance()
             if (isExpressionBodySameLineViolation(eqLine, suppressed)) {

@@ -66,6 +66,9 @@ abstract class CheckStyleTask : DefaultTask() {
     abstract val filterNotNull: Property<Boolean>
 
     @get:Input
+    abstract val functionalInterface: Property<Boolean>
+
+    @get:Input
     abstract val maxConditionOperands: Property<Int>
 
     @get:Input
@@ -127,6 +130,7 @@ abstract class CheckStyleTask : DefaultTask() {
             styleMergeableIfReturn = mergeableIfReturn.get(),
             styleConsecutiveFilter = consecutiveFilter.get(),
             styleFilterNotNull = filterNotNull.get(),
+            styleFunctionalInterface = functionalInterface.get(),
             styleMaxConditionOperands = maxConditionOperands.get(),
             styleSuffixes = suffixes.get()
         )

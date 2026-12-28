@@ -148,6 +148,8 @@ object CompactLintReportFormatter {
         "mergeable-if-return" to "merge consecutive if statements with identical returns",
         "consecutive-filter" to "merge consecutive .filter calls into a single predicate",
         "filter-not-null" to "replace .filter { it != null } / .map { it!! } with filterNotNull() or mapNotNull",
+        "functional-interface" to "use 'fun interface' for single-function interfaces and " +
+            "plain 'interface' when multiple functions are declared",
         "missing-package" to "declare a package header",
         "forbidden-path-prefix" to "omit forbidden package prefix directory from path",
         "dto-nullable-default" to "remove '= null' default on nullable DTO property",

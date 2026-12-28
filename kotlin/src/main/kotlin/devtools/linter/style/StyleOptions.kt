@@ -17,5 +17,6 @@ internal data class StyleOptions(
     val mergeableIfReturn: Boolean = true,
     val consecutiveFilter: Boolean = true,
     val filterNotNull: Boolean = true,
+    val functionalInterface: Boolean = true,
     val maxConditionOperands: Int = LinterDefaults.MAX_CONDITION_OPERANDS
 )
