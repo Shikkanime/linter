@@ -172,6 +172,9 @@ abstract class LintKotlinTask : DefaultTask() {
     abstract val styleFilterNotNull: Property<Boolean>
 
     @get:Input
+    abstract val styleFunctionalInterface: Property<Boolean>
+
+    @get:Input
     abstract val styleMaxConditionOperands: Property<Int>
 
     @get:Input
@@ -556,6 +559,7 @@ abstract class LintKotlinTask : DefaultTask() {
             styleMergeableIfReturn = styleMergeableIfReturn.get(),
             styleConsecutiveFilter = styleConsecutiveFilter.get(),
             styleFilterNotNull = styleFilterNotNull.get(),
+            styleFunctionalInterface = styleFunctionalInterface.get(),
             styleMaxConditionOperands = styleMaxConditionOperands.get(),
             styleSuffixes = styleSuffixes.get(),
             conventionsEnabled = conventionsEnabled.get(),

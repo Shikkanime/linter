@@ -481,4 +481,83 @@ class KotlinLinterPluginTest {
         assertEquals(TaskOutcome.SUCCESS, result.task(":lintKotlin")?.outcome)
         assertTrue(result.output.contains("OK: 0 violations in 3 file(s)"))
     }
+
+    @Test
+    @DisplayName("checkStyle and lintKotlin enforce functional-interface rule in both directions")
+    fun `checkStyle and lintKotlin enforce functional-interface rule in both directions`() {
+        setupProject()
+        val srcDir = projectDir.resolve("src/main/kotlin")
+            .createDirectories()
+        srcDir.resolve("Contracts.kt")
+            .writeText(
+                """
+                package sample
+
+                interface SingleAction {
+                    fun execute()
+                }
+
+                fun interface MultiAction {
+                    fun first()
+                    fun second()
+                }
+                """.trimIndent()
+            )
+
+        val styleResult = GradleRunner.create()
+            .withProjectDir(projectDir.toFile())
+            .withPluginClasspath()
+            .withArguments("checkStyle", "--paths=src/main/kotlin/Contracts.kt")
+            .buildAndFail()
+
+        assertEquals(TaskOutcome.FAILED, styleResult.task(":checkStyle")?.outcome)
+        assertTrue(styleResult.output.contains("declare it as a 'fun interface'"))
+        assertTrue(styleResult.output.contains("declare it as a regular 'interface' instead"))
+
+        val filteredResult = GradleRunner.create()
+            .withProjectDir(projectDir.toFile())
+            .withPluginClasspath()
+            .withArguments(
+                "-q",
+                "lintKotlin",
+                "--paths=src/main/kotlin/Contracts.kt",
+                "--rules=functional-interface",
+                "--no-fail"
+            )
+            .build()
+
+        assertEquals(TaskOutcome.SUCCESS, filteredResult.task(":lintKotlin")?.outcome)
+        assertTrue(filteredResult.output.contains("SUMMARY: 2 violation(s) in 1/1 file(s)"))
+        assertTrue(filteredResult.output.contains("L3 functional-interface:"))
+        assertTrue(filteredResult.output.contains("L7 functional-interface:"))
+
+        projectDir.resolve("build.gradle.kts")
+            .writeText(
+                """
+                plugins {
+                    id("kotlin-linter")
+                }
+
+                kotlinLinter {
+                    style {
+                        functionalInterface.set(false)
+                    }
+                }
+                """.trimIndent()
+            )
+
+        val disabledResult = GradleRunner.create()
+            .withProjectDir(projectDir.toFile())
+            .withPluginClasspath()
+            .withArguments(
+                "-q",
+                "lintKotlin",
+                "--paths=src/main/kotlin/Contracts.kt",
+                "--rules=functional-interface"
+            )
+            .build()
+
+        assertEquals(TaskOutcome.SUCCESS, disabledResult.task(":lintKotlin")?.outcome)
+        assertTrue(disabledResult.output.contains("OK: 0 violations in 1 file(s)"))
+    }
 }

@@ -568,7 +568,7 @@ class StyleRulesTest {
                 """
                 package demo
 
-                interface Api {
+                fun interface Api {
                     fun ping(): Unit
                 }
 
@@ -858,5 +858,258 @@ class StyleRulesTest {
             ),
             summary.styleViolations.map { it.line to it.rule }
         )
+    }
+
+    @Test
+    @DisplayName("flags single-function plain interfaces while respecting kotlin restrictions")
+    fun `flags single-function plain interfaces while respecting kotlin restrictions`() {
+        val dir = workspaceDir.resolve("functional-interface-plain")
+            .createDirectories()
+        dir.resolve("Interfaces.kt")
+            .writeText(
+                """
+                package demo
+
+                interface SimpleAction {
+                    fun execute()
+                }
+
+                interface GenericConverter<T> {
+                    fun convert(value: T): String
+                }
+
+                interface SuspendWorker {
+                    suspend fun work(): Int
+                }
+
+                interface Invokable {
+                    operator fun invoke(x: Int): Int
+                }
+
+                interface ReceiverFormatter {
+                    fun String.format(): String
+                }
+
+                interface WithCompanion {
+                    companion object {
+                        fun helper(): Int =
+                            1
+                    }
+
+                    fun run()
+                }
+
+                interface OuterWithNested {
+                    class Helper {
+                        fun assist() {
+                            println("ok")
+                        }
+                    }
+
+                    interface NestedSingle {
+                        fun call()
+                    }
+
+                    fun handle()
+                }
+
+                interface WithComputedVal {
+                    val label: String
+                        get() =
+                            "ok"
+
+                    fun run()
+                }
+
+                interface WithAnnotatedParam {
+                    fun send(@Param(name = "x") v: String)
+                }
+
+                interface MultiAbstract {
+                    fun first(): String
+                    suspend fun second(): Int
+                }
+
+                interface MultiWithModifier {
+                    fun first(): List<String>
+                    private fun second() {
+                        println("helper")
+                    }
+                }
+
+                interface MultiWithOperator {
+                    fun first()
+                    operator fun invoke()
+                }
+
+                interface SingleLineMulti { fun a(); fun b() }
+
+                interface AbstractAndDefault {
+                    fun required()
+                    fun fallback() {
+                        println("default")
+                    }
+                }
+
+                interface DefaultOnly {
+                    fun fallback() {
+                        println("default")
+                    }
+                }
+
+                interface EmptyBlock {}
+
+                interface Marker
+
+                sealed interface SealedSingle {
+                    fun handle()
+                }
+
+                external interface ExternalSingle {
+                    fun handle()
+                }
+
+                interface ChildWithParent : Marker {
+                    fun handle()
+                }
+
+                interface WithAbstractVal {
+                    val name: String
+                    fun run()
+                }
+
+                interface WithAbstractVar {
+                    var count: Int
+                    fun run()
+                }
+
+                interface WithPartialVar {
+                    var count: Int
+                        get() =
+                            0
+                    fun run()
+                }
+
+                interface GenericFunction {
+                    fun <T> convert(value: T): String
+                }
+
+                interface DefaultParamFunction {
+                    fun run(delayMs: Long = 0L)
+                }
+
+                interface SuspendReturnType {
+                    fun build():
+                        suspend () -> Unit
+                }
+
+                @Suppress("functional-interface")
+                interface SuppressedSingle {
+                    fun run()
+                }
+                """.trimIndent()
+            )
+
+        val summary = KotlinLinterEngine.lintPaths(
+            roots = listOf(dir),
+            baseDirectory = dir,
+            request = LintRequest.none()
+                .copy(styleEnabled = true)
+        )
+
+        val violations = summary.styleViolations.filter { it.rule == "functional-interface" }
+        assertEquals(
+            listOf(3, 7, 11, 15, 19, 23, 32, 39, 46, 54, 131),
+            violations.map(StyleViolation::line)
+                .sorted()
+        )
+        assertTrue(violations.all { it.message.contains("declare it as a 'fun interface'") })
+    }
+
+    @Test
+    @DisplayName("flags multi-function fun interfaces and respects disable option")
+    fun `flags multi-function fun interfaces and respects disable option`() {
+        val dir = workspaceDir.resolve("functional-interface-sam")
+            .createDirectories()
+        dir.resolve("FunInterfaces.kt")
+            .writeText(
+                """
+                package demo
+
+                fun interface ValidSam {
+                    fun run()
+                }
+
+                fun interface ValidSamWithCompanion {
+                    companion object {
+                        fun create(): ValidSamWithCompanion =
+                            ValidSamWithCompanion {}
+                    }
+
+                    fun run()
+                }
+
+                fun interface ValidSamWithComputedVal {
+                    val name: String
+                        get() =
+                            "sam"
+
+                    fun run()
+                }
+
+                fun interface SamWithDefault {
+                    fun run()
+                    fun helper() {
+                        println("extra")
+                    }
+                }
+
+                fun interface SamWithPrivateHelper {
+                    fun run()
+                    private fun helper() {
+                        println("private")
+                    }
+                }
+
+                fun interface SamWithTwoAbstract {
+                    fun first()
+                    fun second()
+                }
+
+                @Suppress("functional-interface")
+                fun interface SuppressedSamWithDefault {
+                    fun run()
+                    fun helper() {
+                        println("ok")
+                    }
+                }
+
+                interface PlainSingle {
+                    fun run()
+                }
+                """.trimIndent()
+            )
+
+        val summary = KotlinLinterEngine.lintPaths(
+            roots = listOf(dir),
+            baseDirectory = dir,
+            request = LintRequest.none()
+                .copy(styleEnabled = true)
+        )
+
+        val violations = summary.styleViolations.filter { it.rule == "functional-interface" }
+        assertEquals(listOf(24, 31, 38, 51), violations.map(StyleViolation::line))
+        assertTrue(violations[0].message.contains("declares 2 functions"))
+        assertTrue(violations[1].message.contains("declares 2 functions"))
+        assertTrue(violations[2].message.contains("declares 2 functions"))
+        assertTrue(violations[3].message.contains("declare it as a 'fun interface'"))
+
+        val disabledSummary = KotlinLinterEngine.lintPaths(
+            roots = listOf(dir),
+            baseDirectory = dir,
+            request = LintRequest.none()
+                .copy(styleEnabled = true, styleFunctionalInterface = false)
+        )
+        assertTrue(disabledSummary.styleViolations.none { it.rule == "functional-interface" })
     }
 }
