@@ -84,6 +84,19 @@ rules:
       status: not_applicable
       notes: Functional (SAM) interfaces are a Kotlin-only language feature.
 
+  same_module_extension:
+    description: >-
+      Forbid extension functions/properties (Kotlin) or extensions (Dart) targeting types declared
+      in the same module or source set.
+    defaults:
+      enabled: true
+    kotlin:
+      status: implemented
+      rule: style.sameModuleExtension
+    dart:
+      status: implemented
+      rule: same_module_extension
+
   constant_order:
     description: Place constants before non-const properties and methods.
     defaults:

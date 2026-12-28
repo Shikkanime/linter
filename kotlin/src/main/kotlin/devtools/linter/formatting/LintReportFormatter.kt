@@ -4,7 +4,6 @@ import devtools.linter.ConstantOrderViolation
 import devtools.linter.ConventionViolation
 import devtools.linter.FileLengthViolation
 import devtools.linter.FunctionReport
-import devtools.linter.Increment
 import devtools.linter.KDocViolation
 import devtools.linter.LineLengthViolation
 import devtools.linter.LintSummary
@@ -83,7 +82,7 @@ object LintReportFormatter {
         builder.append("  \"totalFunctions\": ${reports.size},\n")
         builder.append("  \"violationCount\": ${violations.size},\n")
         builder.append("  \"functions\": [")
-        appendFunctionsJson(builder, shown, maxComplexity, "  ")
+        LintReportJsonSections.appendFunctionsJson(builder, shown, maxComplexity, "  ")
         builder.append("]\n}")
         return builder.toString()
     }
@@ -103,7 +102,7 @@ object LintReportFormatter {
     ): String {
         val builder = StringBuilder()
         if (countOnly) {
-            appendLineLengthCounts(builder, violations)
+            LintReportJsonSections.appendLineLengthCounts(builder, violations)
         } else {
             for ((path, line, length, content) in violations) {
                 builder.append("$path:$line: $length chars\n")
@@ -138,7 +137,7 @@ object LintReportFormatter {
         builder.append("  \"violationCount\": ${violations.size},\n")
         builder.append("  \"fileCount\": $affectedFiles,\n")
         builder.append("  \"violations\": [")
-        appendLineLengthViolationsJson(builder, violations, "  ")
+        LintReportJsonSections.appendLineLengthViolationsJson(builder, violations, "  ")
         builder.append("]\n}")
         return builder.toString()
     }
@@ -186,7 +185,7 @@ object LintReportFormatter {
         builder.append("  \"maxLines\": $maxLines,\n")
         builder.append("  \"violationCount\": ${violations.size},\n")
         builder.append("  \"violations\": [")
-        appendFileLengthViolationsJson(builder, violations, "  ")
+        LintReportJsonSections.appendFileLengthViolationsJson(builder, violations, "  ")
         builder.append("]\n}")
         return builder.toString()
     }
@@ -222,7 +221,7 @@ object LintReportFormatter {
         builder.append("  \"violationCount\": ${violations.size},\n")
         builder.append("  \"fileCount\": $affectedFiles,\n")
         builder.append("  \"violations\": [")
-        appendUnusedImportsJson(builder, violations, "  ")
+        LintReportJsonSections.appendUnusedImportsJson(builder, violations, "  ")
         builder.append("]\n}")
         return builder.toString()
     }
@@ -262,7 +261,7 @@ object LintReportFormatter {
         builder.append("  \"violationCount\": ${violations.size},\n")
         builder.append("  \"fileCount\": $affectedFiles,\n")
         builder.append("  \"violations\": [")
-        appendUnusedFunctionsJson(builder, violations, "  ")
+        LintReportJsonSections.appendUnusedFunctionsJson(builder, violations, "  ")
         builder.append("]\n}")
         return builder.toString()
     }
@@ -300,7 +299,7 @@ object LintReportFormatter {
         builder.append("  \"violationCount\": ${violations.size},\n")
         builder.append("  \"fileCount\": $affectedFiles,\n")
         builder.append("  \"violations\": [")
-        appendKDocViolationsJson(builder, violations, "  ")
+        LintReportJsonSections.appendKDocViolationsJson(builder, violations, "  ")
         builder.append("]\n}")
         return builder.toString()
     }
@@ -340,7 +339,7 @@ object LintReportFormatter {
         builder.append("  \"violationCount\": ${violations.size},\n")
         builder.append("  \"fileCount\": $affectedFiles,\n")
         builder.append("  \"violations\": [")
-        appendConstantOrderViolationsJson(builder, violations, "  ")
+        LintReportJsonSections.appendConstantOrderViolationsJson(builder, violations, "  ")
         builder.append("]\n}")
         return builder.toString()
     }
@@ -380,7 +379,7 @@ object LintReportFormatter {
         builder.append("  \"violationCount\": ${violations.size},\n")
         builder.append("  \"fileCount\": $affectedFiles,\n")
         builder.append("  \"violations\": [")
-        appendNestedClassOrderViolationsJson(builder, violations, "  ")
+        LintReportJsonSections.appendNestedClassOrderViolationsJson(builder, violations, "  ")
         builder.append("]\n}")
         return builder.toString()
     }
@@ -419,7 +418,7 @@ object LintReportFormatter {
         builder.append("  \"violationCount\": ${violations.size},\n")
         builder.append("  \"fileCount\": $affectedFiles,\n")
         builder.append("  \"violations\": [")
-        appendStyleViolationsJson(builder, violations, "  ")
+        LintReportJsonSections.appendStyleViolationsJson(builder, violations, "  ")
         builder.append("]\n}")
         return builder.toString()
     }
@@ -458,7 +457,7 @@ object LintReportFormatter {
         builder.append("  \"violationCount\": ${violations.size},\n")
         builder.append("  \"fileCount\": $affectedFiles,\n")
         builder.append("  \"violations\": [")
-        appendConventionViolationsJson(builder, violations, "  ")
+        LintReportJsonSections.appendConventionViolationsJson(builder, violations, "  ")
         builder.append("]\n}")
         return builder.toString()
     }
@@ -471,6 +470,8 @@ object LintReportFormatter {
      * @param maxComplexity Configured maximum cognitive complexity threshold.
      * @param lineLengthEnabled Whether line length was executed.
      * @param maxLength Configured maximum code line length.
+     * @param fileLengthEnabled Whether file length was executed.
+     * @param maxFileLines Configured maximum effective lines per file.
      * @param unusedImportsEnabled Whether unused imports were checked.
      * @param unusedFunctionsEnabled Whether unused functions were checked.
      * @param kdocEnabled Whether KDoc completeness was checked.
@@ -588,61 +589,65 @@ object LintReportFormatter {
         builder.append("    \"totalFunctions\": ${summary.complexityReports.size},\n")
         builder.append("    \"violationCount\": ${complexityViolations.size},\n")
         builder.append("    \"functions\": [")
-        appendFunctionsJson(builder, shownFunctions, maxComplexity, "    ")
+        LintReportJsonSections.appendFunctionsJson(builder, shownFunctions, maxComplexity, "    ")
         builder.append("]\n  },\n")
         builder.append("  \"lineLength\": {\n")
         builder.append("    \"maxLength\": $maxLength,\n")
         builder.append("    \"violationCount\": ${summary.lineLengthViolations.size},\n")
         builder.append("    \"fileCount\": $lineLengthFiles,\n")
         builder.append("    \"violations\": [")
-        appendLineLengthViolationsJson(builder, summary.lineLengthViolations, "    ")
+        LintReportJsonSections.appendLineLengthViolationsJson(builder, summary.lineLengthViolations, "    ")
         builder.append("]\n  },\n")
         builder.append("  \"unusedImports\": {\n")
         builder.append("    \"violationCount\": ${summary.unusedImports.size},\n")
         builder.append("    \"fileCount\": $unusedImportFiles,\n")
         builder.append("    \"violations\": [")
-        appendUnusedImportsJson(builder, summary.unusedImports, "    ")
+        LintReportJsonSections.appendUnusedImportsJson(builder, summary.unusedImports, "    ")
         builder.append("]\n  },\n")
         builder.append("  \"unusedFunctions\": {\n")
         builder.append("    \"violationCount\": ${summary.unusedFunctions.size},\n")
         builder.append("    \"fileCount\": $unusedFunctionFiles,\n")
         builder.append("    \"violations\": [")
-        appendUnusedFunctionsJson(builder, summary.unusedFunctions, "    ")
+        LintReportJsonSections.appendUnusedFunctionsJson(builder, summary.unusedFunctions, "    ")
         builder.append("]\n  },\n")
         builder.append("  \"kdoc\": {\n")
         builder.append("    \"violationCount\": ${summary.kdocViolations.size},\n")
         builder.append("    \"fileCount\": $kdocFiles,\n")
         builder.append("    \"violations\": [")
-        appendKDocViolationsJson(builder, summary.kdocViolations, "    ")
+        LintReportJsonSections.appendKDocViolationsJson(builder, summary.kdocViolations, "    ")
         builder.append("]\n  },\n")
         builder.append("  \"constantOrder\": {\n")
         builder.append("    \"violationCount\": ${summary.constantOrderViolations.size},\n")
         builder.append("    \"fileCount\": $constantOrderFiles,\n")
         builder.append("    \"violations\": [")
-        appendConstantOrderViolationsJson(builder, summary.constantOrderViolations, "    ")
+        LintReportJsonSections.appendConstantOrderViolationsJson(builder, summary.constantOrderViolations, "    ")
         builder.append("]\n  },\n")
         builder.append("  \"nestedClassOrder\": {\n")
         builder.append("    \"violationCount\": ${summary.nestedClassOrderViolations.size},\n")
         builder.append("    \"fileCount\": $nestedClassOrderFiles,\n")
         builder.append("    \"violations\": [")
-        appendNestedClassOrderViolationsJson(builder, summary.nestedClassOrderViolations, "    ")
+        LintReportJsonSections.appendNestedClassOrderViolationsJson(
+            builder,
+            summary.nestedClassOrderViolations,
+            "    "
+        )
         builder.append("]\n  },\n")
         builder.append("  \"style\": {\n")
         builder.append("    \"violationCount\": ${summary.styleViolations.size},\n")
         builder.append("    \"fileCount\": $styleFiles,\n")
         builder.append("    \"violations\": [")
-        appendStyleViolationsJson(builder, summary.styleViolations, "    ")
+        LintReportJsonSections.appendStyleViolationsJson(builder, summary.styleViolations, "    ")
         builder.append("]\n  },\n")
         builder.append("  \"conventions\": {\n")
         builder.append("    \"violationCount\": ${summary.conventionViolations.size},\n")
         builder.append("    \"fileCount\": $conventionFiles,\n")
         builder.append("    \"violations\": [")
-        appendConventionViolationsJson(builder, summary.conventionViolations, "    ")
+        LintReportJsonSections.appendConventionViolationsJson(builder, summary.conventionViolations, "    ")
         builder.append("]\n  },\n")
         builder.append("  \"fileLength\": {\n")
         builder.append("    \"violationCount\": ${summary.fileLengthViolations.size},\n")
         builder.append("    \"violations\": [")
-        appendFileLengthViolationsJson(builder, summary.fileLengthViolations, "    ")
+        LintReportJsonSections.appendFileLengthViolationsJson(builder, summary.fileLengthViolations, "    ")
         builder.append("]\n  }\n}")
         return builder.toString()
     }
@@ -663,408 +668,6 @@ object LintReportFormatter {
         }
     }
 
-    /**
-     * Appends per-file line-length violation counts sorted by descending count.
-     *
-     * @param builder Output buffer receiving count rows.
-     * @param violations All detected line-length violations.
-     */
-    private fun appendLineLengthCounts(
-        builder: StringBuilder,
-        violations: List<LineLengthViolation>
-    ) {
-        val counts = LinkedHashMap<String, Int>()
-        for (violation in violations)
-            counts[violation.path] = (counts[violation.path] ?: 0) + 1
-
-        val sorted = counts.entries.sortedWith(
-            compareByDescending(Map.Entry<String, Int>::value)
-                .thenBy(Map.Entry<String, Int>::key)
-        )
-        for ((path, count) in sorted)
-            builder.append("%4d  %s\n".format(count, path))
-    }
-
-    /**
-     * Appends JSON elements for [functions] inside an array literal.
-     *
-     * @param builder Output JSON buffer.
-     * @param functions Function complexity reports to serialize.
-     * @param maxComplexity Configured complexity limit.
-     * @param indent Base indentation prefix.
-     */
-    private fun appendFunctionsJson(
-        builder: StringBuilder,
-        functions: List<FunctionReport>,
-        maxComplexity: Int,
-        indent: String
-    ) {
-        if (functions.isEmpty())
-            return
-
-        val itemIndent = "$indent  "
-        val fieldIndent = "$indent    "
-        builder.append('\n')
-        functions.forEachIndexed { index, report ->
-            val exceeds = report.complexity > maxComplexity
-            builder.append("$itemIndent{\n")
-            builder.append("$fieldIndent\"path\": ${jsonString(report.path)},\n")
-            builder.append("$fieldIndent\"name\": ${jsonString(report.name)},\n")
-            builder.append("$fieldIndent\"line\": ${report.line},\n")
-            builder.append("$fieldIndent\"complexity\": ${report.complexity},\n")
-            builder.append("$fieldIndent\"exceedsLimit\": $exceeds,\n")
-            builder.append("$fieldIndent\"increments\": [")
-            appendIncrementsJson(builder, report.increments, fieldIndent)
-            builder.append("]\n$itemIndent}")
-            if (index < functions.lastIndex)
-                builder.append(',')
-            builder.append('\n')
-        }
-        builder.append(indent)
-    }
-
-    /**
-     * Appends JSON elements for complexity [increments] inside an array literal.
-     *
-     * @param builder Output JSON buffer.
-     * @param increments Increments belonging to one function report.
-     * @param indent Base indentation prefix.
-     */
-    private fun appendIncrementsJson(
-        builder: StringBuilder,
-        increments: List<Increment>,
-        indent: String
-    ) {
-        if (increments.isEmpty())
-            return
-
-        val itemIndent = "$indent  "
-        val fieldIndent = "$indent    "
-        builder.append('\n')
-        increments.forEachIndexed { index, increment ->
-            builder.append("$itemIndent{\n")
-            builder.append("$fieldIndent\"line\": ${increment.line},\n")
-            builder.append("$fieldIndent\"reason\": ${jsonString(increment.reason)},\n")
-            builder.append("$fieldIndent\"base\": ${increment.base},\n")
-            builder.append("$fieldIndent\"nesting\": ${increment.nesting},\n")
-            builder.append("$fieldIndent\"total\": ${increment.total}\n")
-            builder.append("$itemIndent}")
-            if (index < increments.lastIndex)
-                builder.append(',')
-            builder.append('\n')
-        }
-        builder.append(indent)
-    }
-
-    /**
-     * Appends JSON elements for line-length [violations] inside an array literal.
-     *
-     * @param builder Output JSON buffer.
-     * @param violations Violations to serialize.
-     * @param indent Base indentation prefix.
-     */
-    private fun appendLineLengthViolationsJson(
-        builder: StringBuilder,
-        violations: List<LineLengthViolation>,
-        indent: String
-    ) {
-        if (violations.isEmpty())
-            return
-
-        val itemIndent = "$indent  "
-        val fieldIndent = "$indent    "
-        builder.append('\n')
-        violations.forEachIndexed { index, violation ->
-            builder.append("$itemIndent{\n")
-            builder.append("$fieldIndent\"path\": ${jsonString(violation.path)},\n")
-            builder.append("$fieldIndent\"line\": ${violation.line},\n")
-            builder.append("$fieldIndent\"length\": ${violation.length},\n")
-            builder.append("$fieldIndent\"content\": ${jsonString(violation.content)}\n")
-            builder.append("$itemIndent}")
-            if (index < violations.lastIndex)
-                builder.append(',')
-            builder.append('\n')
-        }
-        builder.append(indent)
-    }
-
-    /**
-     * Appends JSON elements for file-length [violations] inside an array literal.
-     *
-     * @param builder Output JSON buffer.
-     * @param violations Violations to serialize.
-     * @param indent Base indentation prefix.
-     */
-    private fun appendFileLengthViolationsJson(
-        builder: StringBuilder,
-        violations: List<FileLengthViolation>,
-        indent: String
-    ) {
-        if (violations.isEmpty())
-            return
-
-        val itemIndent = "$indent  "
-        val fieldIndent = "$indent    "
-        builder.append('\n')
-        violations.forEachIndexed { index, violation ->
-            builder.append("$itemIndent{\n")
-            builder.append("$fieldIndent\"path\": ${jsonString(violation.path)},\n")
-            builder.append("$fieldIndent\"lineCount\": ${violation.lineCount},\n")
-            builder.append("$fieldIndent\"maxLines\": ${violation.maxLines},\n")
-            builder.append("$fieldIndent\"codeLinesOnly\": ${violation.codeLinesOnly}\n")
-            builder.append("$itemIndent}")
-            if (index < violations.lastIndex)
-                builder.append(',')
-            builder.append('\n')
-        }
-        builder.append(indent)
-    }
-
-    /**
-     * Appends JSON elements for unused-import [violations] inside an array literal.
-     *
-     * @param builder Output JSON buffer.
-     * @param violations Violations to serialize.
-     * @param indent Base indentation prefix.
-     */
-    private fun appendUnusedImportsJson(
-        builder: StringBuilder,
-        violations: List<UnusedImportViolation>,
-        indent: String
-    ) {
-        if (violations.isEmpty())
-            return
-
-        val itemIndent = "$indent  "
-        val fieldIndent = "$indent    "
-        builder.append('\n')
-        violations.forEachIndexed { index, violation ->
-            builder.append("$itemIndent{\n")
-            builder.append("$fieldIndent\"path\": ${jsonString(violation.path)},\n")
-            builder.append("$fieldIndent\"line\": ${violation.line},\n")
-            builder.append("$fieldIndent\"importPath\": ${jsonString(violation.importPath)}\n")
-            builder.append("$itemIndent}")
-            if (index < violations.lastIndex)
-                builder.append(',')
-            builder.append('\n')
-        }
-        builder.append(indent)
-    }
-
-    /**
-     * Appends JSON elements for unused-function [violations] inside an array literal.
-     *
-     * @param builder Output JSON buffer.
-     * @param violations Violations to serialize.
-     * @param indent Base indentation prefix.
-     */
-    private fun appendUnusedFunctionsJson(
-        builder: StringBuilder,
-        violations: List<UnusedFunctionViolation>,
-        indent: String
-    ) {
-        if (violations.isEmpty())
-            return
-
-        val itemIndent = "$indent  "
-        val fieldIndent = "$indent    "
-        builder.append('\n')
-        violations.forEachIndexed { index, violation ->
-            builder.append("$itemIndent{\n")
-            builder.append("$fieldIndent\"path\": ${jsonString(violation.path)},\n")
-            builder.append("$fieldIndent\"name\": ${jsonString(violation.name)},\n")
-            builder.append("$fieldIndent\"line\": ${violation.line},\n")
-            builder.append("$fieldIndent\"visibility\": ${jsonString(violation.visibility)}\n")
-            builder.append("$itemIndent}")
-            if (index < violations.lastIndex)
-                builder.append(',')
-            builder.append('\n')
-        }
-        builder.append(indent)
-    }
-
-    /**
-     * Appends JSON elements for KDoc [violations] inside an array literal.
-     *
-     * @param builder Output JSON buffer.
-     * @param violations Violations to serialize.
-     * @param indent Base indentation prefix.
-     */
-    private fun appendKDocViolationsJson(
-        builder: StringBuilder,
-        violations: List<KDocViolation>,
-        indent: String
-    ) {
-        if (violations.isEmpty())
-            return
-
-        val itemIndent = "$indent  "
-        val fieldIndent = "$indent    "
-        builder.append('\n')
-        violations.forEachIndexed { index, violation ->
-            val missingJson = violation.missing.joinToString(", ", transform = ::jsonString)
-            builder.append("$itemIndent{\n")
-            builder.append("$fieldIndent\"path\": ${jsonString(violation.path)},\n")
-            builder.append("$fieldIndent\"name\": ${jsonString(violation.name)},\n")
-            builder.append("$fieldIndent\"line\": ${violation.line},\n")
-            builder.append("$fieldIndent\"missing\": [$missingJson]\n")
-            builder.append("$itemIndent}")
-            if (index < violations.lastIndex)
-                builder.append(',')
-            builder.append('\n')
-        }
-        builder.append(indent)
-    }
-
-    /**
-     * Appends JSON elements for constant-order [violations] inside an array literal.
-     *
-     * @param builder Output JSON buffer.
-     * @param violations Violations to serialize.
-     * @param indent Base indentation prefix.
-     */
-    private fun appendConstantOrderViolationsJson(
-        builder: StringBuilder,
-        violations: List<ConstantOrderViolation>,
-        indent: String
-    ) {
-        if (violations.isEmpty())
-            return
-
-        val itemIndent = "$indent  "
-        val fieldIndent = "$indent    "
-        builder.append('\n')
-        violations.forEachIndexed { index, violation ->
-            builder.append("$itemIndent{\n")
-            builder.append("$fieldIndent\"path\": ${jsonString(violation.path)},\n")
-            builder.append("$fieldIndent\"container\": ${jsonString(violation.containerName)},\n")
-            builder.append("$fieldIndent\"member\": ${jsonString(violation.memberName)},\n")
-            builder.append("$fieldIndent\"line\": ${violation.line}\n")
-            builder.append("$itemIndent}")
-            if (index < violations.lastIndex)
-                builder.append(',')
-            builder.append('\n')
-        }
-        builder.append(indent)
-    }
-
-    /**
-     * Appends JSON elements for nested-class-order [violations] inside an array literal.
-     *
-     * @param builder Output JSON buffer.
-     * @param violations Violations to serialize.
-     * @param indent Base indentation prefix.
-     */
-    private fun appendNestedClassOrderViolationsJson(
-        builder: StringBuilder,
-        violations: List<NestedClassOrderViolation>,
-        indent: String
-    ) {
-        if (violations.isEmpty())
-            return
-
-        val itemIndent = "$indent  "
-        val fieldIndent = "$indent    "
-        builder.append('\n')
-        violations.forEachIndexed { index, violation ->
-            builder.append("$itemIndent{\n")
-            builder.append("$fieldIndent\"path\": ${jsonString(violation.path)},\n")
-            builder.append("$fieldIndent\"container\": ${jsonString(violation.containerName)},\n")
-            builder.append("$fieldIndent\"nestedClass\": ${jsonString(violation.nestedClassName)},\n")
-            builder.append("$fieldIndent\"line\": ${violation.line}\n")
-            builder.append("$itemIndent}")
-            if (index < violations.lastIndex)
-                builder.append(',')
-            builder.append('\n')
-        }
-        builder.append(indent)
-    }
-
-    /**
-     * Appends JSON elements for style [violations] inside an array literal.
-     *
-     * @param builder Output JSON buffer.
-     * @param violations Violations to serialize.
-     * @param indent Base indentation prefix.
-     */
-    private fun appendStyleViolationsJson(
-        builder: StringBuilder,
-        violations: List<StyleViolation>,
-        indent: String
-    ) {
-        appendRuleMessageViolationsJson(
-            builder = builder,
-            size = violations.size,
-            indent = indent,
-            pathAt = { violations[it].path },
-            ruleAt = { violations[it].rule },
-            lineAt = { violations[it].line },
-            messageAt = { violations[it].message }
-        )
-    }
-
-    /**
-     * Appends JSON elements for convention [violations] inside an array literal.
-     *
-     * @param builder Output JSON buffer.
-     * @param violations Violations to serialize.
-     * @param indent Base indentation prefix.
-     */
-    private fun appendConventionViolationsJson(
-        builder: StringBuilder,
-        violations: List<ConventionViolation>,
-        indent: String
-    ) {
-        appendRuleMessageViolationsJson(
-            builder = builder,
-            size = violations.size,
-            indent = indent,
-            pathAt = { violations[it].path },
-            ruleAt = { violations[it].rule },
-            lineAt = { violations[it].line },
-            messageAt = { violations[it].message }
-        )
-    }
-
-    /**
-     * Appends generic `(path, rule, line, message)` JSON objects inside an array literal.
-     *
-     * @param builder Output JSON buffer.
-     * @param size Number of violations to serialize.
-     * @param indent Base indentation prefix.
-     * @param pathAt Accessor returning the file path at an index.
-     * @param ruleAt Accessor returning the rule identifier at an index.
-     * @param lineAt Accessor returning the line number at an index.
-     * @param messageAt Accessor returning the violation message at an index.
-     */
-    private fun appendRuleMessageViolationsJson(
-        builder: StringBuilder,
-        size: Int,
-        indent: String,
-        pathAt: (Int) -> String,
-        ruleAt: (Int) -> String,
-        lineAt: (Int) -> Int,
-        messageAt: (Int) -> String
-    ) {
-        if (size == 0)
-            return
-
-        val itemIndent = "$indent  "
-        val fieldIndent = "$indent    "
-        builder.append('\n')
-        for (index in 0 until size) {
-            builder.append("$itemIndent{\n")
-            builder.append("$fieldIndent\"path\": ${jsonString(pathAt(index))},\n")
-            builder.append("$fieldIndent\"rule\": ${jsonString(ruleAt(index))},\n")
-            builder.append("$fieldIndent\"line\": ${lineAt(index)},\n")
-            builder.append("$fieldIndent\"message\": ${jsonString(messageAt(index))}\n")
-            builder.append("$itemIndent}")
-            if (index < size - 1)
-                builder.append(',')
-            builder.append('\n')
-        }
-        builder.append(indent)
-    }
 
     /**
      * Escapes and quotes [value] as a valid JSON string literal.
@@ -1076,40 +679,9 @@ object LintReportFormatter {
         val builder = StringBuilder(value.length + 2)
         builder.append('"')
         for (character in value)
-            appendEscapedJsonChar(builder, character)
+            LintReportJsonSections.appendEscapedJsonChar(builder, character)
         builder.append('"')
         return builder.toString()
     }
 
-    /**
-     * Appends one JSON-escaped representation of [character] to [builder].
-     *
-     * @param builder Output JSON buffer.
-     * @param character Source character to escape.
-     */
-    private fun appendEscapedJsonChar(builder: StringBuilder, character: Char) {
-        when (character) {
-            '"' -> builder.append("\\\"")
-            '\\' -> builder.append("\\\\")
-            '\b' -> builder.append("\\b")
-            '\u000C' -> builder.append("\\f")
-            '\n' -> builder.append("\\n")
-            '\r' -> builder.append("\\r")
-            '\t' -> builder.append("\\t")
-            else -> appendControlOrLiteral(builder, character)
-        }
-    }
-
-    /**
-     * Formats control characters below ASCII space as `\uXXXX` and writes others verbatim.
-     *
-     * @param builder Output JSON buffer.
-     * @param character Source character to append.
-     */
-    private fun appendControlOrLiteral(builder: StringBuilder, character: Char) {
-        if (character < ' ')
-            builder.append("\\u%04x".format(character.code))
-        else
-            builder.append(character)
-    }
 }

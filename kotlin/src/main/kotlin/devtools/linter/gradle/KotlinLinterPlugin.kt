@@ -134,6 +134,7 @@ class KotlinLinterPlugin : Plugin<Project> {
         extension.style.consecutiveFilter.convention(true)
         extension.style.filterNotNull.convention(true)
         extension.style.functionalInterface.convention(true)
+        extension.style.sameModuleExtension.convention(true)
         extension.style.maxConditionOperands.convention(LinterDefaults.MAX_CONDITION_OPERANDS)
         extension.style.suffixes.convention(LinterDefaults.STYLE_SUFFIXES)
 
@@ -398,6 +399,7 @@ class KotlinLinterPlugin : Plugin<Project> {
             task.consecutiveFilter.convention(extension.style.consecutiveFilter)
             task.filterNotNull.convention(extension.style.filterNotNull)
             task.functionalInterface.convention(extension.style.functionalInterface)
+            task.sameModuleExtension.convention(extension.style.sameModuleExtension)
             task.maxConditionOperands.convention(extension.style.maxConditionOperands)
             task.excludedDirectories.convention(extension.excludedDirectories)
             task.failOnViolation.convention(extension.failOnViolation)
@@ -534,6 +536,7 @@ class KotlinLinterPlugin : Plugin<Project> {
         task.styleConsecutiveFilter.convention(extension.style.consecutiveFilter)
         task.styleFilterNotNull.convention(extension.style.filterNotNull)
         task.styleFunctionalInterface.convention(extension.style.functionalInterface)
+        task.styleSameModuleExtension.convention(extension.style.sameModuleExtension)
         task.styleMaxConditionOperands.convention(extension.style.maxConditionOperands)
         task.styleSuffixes.convention(extension.style.suffixes)
         task.conventionsEnabled.convention(extension.conventions.enabled)

@@ -1112,4 +1112,150 @@ class StyleRulesTest {
         )
         assertTrue(disabledSummary.styleViolations.none { it.rule == "functional-interface" })
     }
+
+    @Test
+    @DisplayName("flags same-module extensions while allowing cross-module and restricted receivers")
+    fun `flags same-module extensions while allowing cross-module and restricted receivers`() {
+        val dir = workspaceDir.resolve("same-module-ext")
+            .createDirectories()
+        val mainPkg = dir.resolve("models/src/main/kotlin/models")
+            .createDirectories()
+        val adminPkg = dir.resolve("admin/src/main/kotlin/admin")
+            .createDirectories()
+        val testPkg = dir.resolve("models/src/test/kotlin/models")
+            .createDirectories()
+
+        mainPkg.resolve("Types.kt")
+            .writeText(
+                """
+                package models
+
+                class User(val name: String) {
+                    class Address(val city: String)
+                }
+
+                object Registry
+
+                interface Contract {
+                    fun run()
+                    fun other()
+                }
+
+                fun interface Callback {
+                    fun invoke()
+                }
+
+                class Box<T>(val value: T)
+
+                fun User.sameFileLabel(): String =
+                    name
+
+                val User.sameFileTitle: String
+                    get() =
+                        name
+
+                fun User?.nullableLabel(): String =
+                    this?.name ?: ""
+
+                fun <T> Box<T>.unspecialized(): T =
+                    value
+
+                fun Box<String>.specializedString(): String =
+                    value
+
+                fun <T : Comparable<T>> Box<T>.boundedCompare(other: T): Int =
+                    value.compareTo(other)
+
+                fun String.externalLabel(): String =
+                    this
+
+                fun Callback.helper() {
+                    invoke()
+                }
+
+                @Suppress("same-module-extension")
+                fun User.suppressedLabel(): String =
+                    name
+                """.trimIndent()
+            )
+
+        mainPkg.resolve("CrossFileExt.kt")
+            .writeText(
+                """
+                package models
+
+                import external.lib.User as ExternalUser
+
+                fun User.crossFileSameModule(): String =
+                    name
+
+                fun User.Address.nestedSameModule(): String =
+                    city
+
+                fun Registry.objectSameModule(): String =
+                    "ok"
+
+                fun Contract.interfaceSameModule() {
+                    run()
+                }
+
+                fun ExternalUser.externalCollision(): String =
+                    toString()
+                """.trimIndent()
+            )
+
+        adminPkg.resolve("AdminUserDto.kt")
+            .writeText(
+                """
+                package admin
+
+                import models.User
+
+                fun User.toAdminDto(): String =
+                    name
+                """.trimIndent()
+            )
+
+        testPkg.resolve("UserTestHelpers.kt")
+            .writeText(
+                """
+                package models
+
+                fun User.forTest(): String =
+                    name
+                """.trimIndent()
+            )
+
+        val summary = KotlinLinterEngine.lintPaths(
+            roots = listOf(dir),
+            baseDirectory = dir,
+            request = LintRequest.none()
+                .copy(styleEnabled = true)
+        )
+
+        val violations = summary.styleViolations
+            .filter { it.rule == "same-module-extension" }
+            .sortedWith(compareBy(StyleViolation::path, StyleViolation::line))
+
+        assertEquals(
+            listOf(
+                "models/src/main/kotlin/models/CrossFileExt.kt" to 5,
+                "models/src/main/kotlin/models/CrossFileExt.kt" to 8,
+                "models/src/main/kotlin/models/CrossFileExt.kt" to 11,
+                "models/src/main/kotlin/models/CrossFileExt.kt" to 14,
+                "models/src/main/kotlin/models/Types.kt" to 20,
+                "models/src/main/kotlin/models/Types.kt" to 23,
+                "models/src/main/kotlin/models/Types.kt" to 30
+            ),
+            violations.map { it.path to it.line }
+        )
+
+        val disabledSummary = KotlinLinterEngine.lintPaths(
+            roots = listOf(dir),
+            baseDirectory = dir,
+            request = LintRequest.none()
+                .copy(styleEnabled = true, styleSameModuleExtension = false)
+        )
+        assertTrue(disabledSummary.styleViolations.none { it.rule == "same-module-extension" })
+    }
 }

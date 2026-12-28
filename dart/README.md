@@ -19,6 +19,7 @@ Fast, standalone Dart AST linter modeled on [`Shikkanime/linter`](https://github
 | `dartdoc` | Requires non-empty `///` Dartdoc on public functions, methods, and constructors (skips `@override`, `main`, and tests by default). | Enabled |
 | `unused_functions` | Detects dead private functions/methods (including self-recursive dead ones) and optionally cross-file unused public declarations. | Enabled (`check_public: false`) |
 | `max_file_lines` | Limits effective code lines per file (ignores blank lines, comments, and test files by default). | Enabled (max `500`) |
+| `same_module_extension` | Forbids `extension` blocks targeting types declared in the same module/source-set (exempts cross-package, tests, nullable, specialized generics, and external types). | Enabled |
 | `conventions` | Checks forbidden path segments, literal/regex forbidden patterns, and optional one-DTO-class-per-file rules. | Enabled |
 
 Rules already covered by `dart format` and `dart analyze` (formatting, indentation, unused imports, `unnecessary_lambdas`, etc.) are intentionally left to the official Dart tooling.
@@ -94,6 +95,9 @@ max_file_lines:
   ignore_blank_lines: true
   exclude_test_files: true
   excluded_paths: []
+
+same_module_extension:
+  enabled: true
 
 conventions:
   enabled: true

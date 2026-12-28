@@ -12,6 +12,7 @@ import '../rules/constant_order_rule.dart';
 import '../rules/conventions_rule.dart';
 import '../rules/dartdoc_rule.dart';
 import '../rules/file_length_rule.dart';
+import '../rules/same_module_extension_rule.dart';
 import '../rules/style_rules.dart';
 import '../rules/unused_functions_rule.dart';
 import 'config_cache.dart';
@@ -374,6 +375,41 @@ class MaxFileLinesAnalysisRule extends DartLinterAnalysisRule {
     content: unitContext.content,
     filePath: relativePath,
     config: config.maxFileLines,
+  );
+}
+
+/// Plugin rule flagging extensions targeting types declared in the same module.
+class SameModuleExtensionAnalysisRule extends DartLinterAnalysisRule {
+  static const LintCode _code = LintCode(
+    RuleIds.sameModuleExtension,
+    '{0}',
+    severity: DiagnosticSeverity.WARNING,
+  );
+
+  /// Creates a [SameModuleExtensionAnalysisRule] backed by [cache].
+  SameModuleExtensionAnalysisRule(PluginConfigCache cache)
+    : super(
+        name: RuleIds.sameModuleExtension,
+        description:
+            'Forbids extensions targeting types declared in the same module.',
+        configCache: cache,
+      );
+
+  @override
+  DiagnosticCode get diagnosticCode => _code;
+
+  @override
+  List<LintViolation> evaluateUnit({
+    required CompilationUnit unit,
+    required RuleContextUnit unitContext,
+    required LinterConfig config,
+    required String relativePath,
+  }) => checkSameModuleExtensionsInUnit(
+    unit: unit,
+    lineInfo: unit.lineInfo,
+    filePath: relativePath,
+    absoluteFilePath: unitContext.file.path,
+    config: config.sameModuleExtension,
   );
 }
 

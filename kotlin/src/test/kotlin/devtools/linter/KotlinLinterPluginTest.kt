@@ -560,4 +560,81 @@ class KotlinLinterPluginTest {
         assertEquals(TaskOutcome.SUCCESS, disabledResult.task(":lintKotlin")?.outcome)
         assertTrue(disabledResult.output.contains("OK: 0 violations in 1 file(s)"))
     }
+
+    @Test
+    @DisplayName("lintKotlin enforces same-module-extension rule and allows cross-module extensions")
+    fun `lintKotlin enforces same-module-extension rule and allows cross-module extensions`() {
+        setupProject()
+        val modelsDir = projectDir.resolve("models/src/main/kotlin/models")
+            .createDirectories()
+        val adminDir = projectDir.resolve("admin/src/main/kotlin/admin")
+            .createDirectories()
+
+        modelsDir.resolve("User.kt")
+            .writeText(
+                """
+                package models
+
+                class User(val name: String)
+
+                fun User.label(): String =
+                    name
+                """.trimIndent()
+            )
+        adminDir.resolve("UserDto.kt")
+            .writeText(
+                """
+                package admin
+
+                import models.User
+
+                fun User.toDto(): String =
+                    name
+                """.trimIndent()
+            )
+
+        val failedResult = GradleRunner.create()
+            .withProjectDir(projectDir.toFile())
+            .withPluginClasspath()
+            .withArguments(
+                "-q",
+                "lintKotlin",
+                "--rules=same-module-extension",
+                "--no-fail"
+            )
+            .build()
+
+        assertEquals(TaskOutcome.SUCCESS, failedResult.task(":lintKotlin")?.outcome)
+        assertTrue(failedResult.output.contains("SUMMARY: 1 violation(s) in 1/"))
+        assertTrue(failedResult.output.contains("models/src/main/kotlin/models/User.kt"))
+        assertTrue(failedResult.output.contains("L5 same-module-extension:"))
+
+        projectDir.resolve("build.gradle.kts")
+            .writeText(
+                """
+                plugins {
+                    id("kotlin-linter")
+                }
+
+                kotlinLinter {
+                    style {
+                        sameModuleExtension.set(false)
+                    }
+                }
+                """.trimIndent()
+            )
+
+        val disabledResult = GradleRunner.create()
+            .withProjectDir(projectDir.toFile())
+            .withPluginClasspath()
+            .withArguments(
+                "-q",
+                "lintKotlin",
+                "--rules=same-module-extension"
+            )
+            .build()
+
+        assertEquals(TaskOutcome.SUCCESS, disabledResult.task(":lintKotlin")?.outcome)
+        assertTrue(disabledResult.output.contains("OK: 0 violations"))
+    }
 }

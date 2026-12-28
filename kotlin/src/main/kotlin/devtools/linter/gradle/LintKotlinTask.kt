@@ -175,6 +175,9 @@ abstract class LintKotlinTask : DefaultTask() {
     abstract val styleFunctionalInterface: Property<Boolean>
 
     @get:Input
+    abstract val styleSameModuleExtension: Property<Boolean>
+
+    @get:Input
     abstract val styleMaxConditionOperands: Property<Int>
 
     @get:Input
@@ -426,6 +429,7 @@ abstract class LintKotlinTask : DefaultTask() {
      * @param format Selected [LintOutputFormat].
      * @param resolvedComplexity Effective cognitive complexity limit.
      * @param resolvedLength Effective line length limit.
+     * @param resolvedFileLines Effective maximum effective lines per file.
      * @param maxFiles Effective file cap (`0` for unlimited).
      * @return Rendered report text or JSON payload.
      */
@@ -506,6 +510,7 @@ abstract class LintKotlinTask : DefaultTask() {
      * Builds a [LintRequest] from the task's configured inputs and CLI overrides.
      *
      * @param resolvedLength Effective line length limit.
+     * @param resolvedFileLines Effective maximum effective lines per file.
      * @param cliPaths Explicit target paths passed via `--paths`.
      * @return Populated [LintRequest].
      */
@@ -560,6 +565,7 @@ abstract class LintKotlinTask : DefaultTask() {
             styleConsecutiveFilter = styleConsecutiveFilter.get(),
             styleFilterNotNull = styleFilterNotNull.get(),
             styleFunctionalInterface = styleFunctionalInterface.get(),
+            styleSameModuleExtension = styleSameModuleExtension.get(),
             styleMaxConditionOperands = styleMaxConditionOperands.get(),
             styleSuffixes = styleSuffixes.get(),
             conventionsEnabled = conventionsEnabled.get(),

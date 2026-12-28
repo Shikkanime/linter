@@ -1,6 +1,8 @@
 package devtools.linter
 
 import devtools.linter.complexity.CognitiveComplexityRule
+import devtools.linter.complexity.DeclaredType
+import devtools.linter.complexity.ExtensionDeclaration
 import devtools.linter.complexity.ParsedFileResult
 import devtools.linter.conventions.CompiledForbiddenPattern
 import devtools.linter.conventions.ConventionOptions
@@ -8,103 +10,14 @@ import devtools.linter.conventions.ForbiddenPatternCompiler
 import devtools.linter.filelength.FileLengthStreamScanner
 import devtools.linter.kdoc.KDocOptions
 import devtools.linter.linelength.LineLengthStreamScanner
+import devtools.linter.style.FileExtensionIndex
+import devtools.linter.style.SameModuleExtensionEvaluator
 import devtools.linter.style.StyleOptions
 import devtools.linter.unused.DeclaredFunction
 import java.io.File
 import java.io.FileInputStream
 import java.io.Reader
 import java.nio.file.Path
-
-data class LintRequest(
-    val complexityEnabled: Boolean = true,
-    val complexitySuffixes: Set<String> = LinterDefaults.COMPLEXITY_SUFFIXES,
-    val lineLengthEnabled: Boolean = true,
-    val lineLengthSuffixes: Set<String> = LinterDefaults.LINE_LENGTH_SUFFIXES,
-    val maxLineLength: Int = LinterDefaults.MAX_LINE_LENGTH,
-    val fileLengthEnabled: Boolean = true,
-    val maxFileLines: Int = LinterDefaults.MAX_FILE_LINES,
-    val fileLengthIgnoreComments: Boolean = true,
-    val fileLengthIgnoreBlankLines: Boolean = true,
-    val fileLengthExcludeTestFiles: Boolean = true,
-    val fileLengthExcludedPaths: Set<String> = emptySet(),
-    val fileLengthSuffixes: Set<String> = LinterDefaults.FILE_LENGTH_SUFFIXES,
-    val unusedImportsEnabled: Boolean = true,
-    val unusedImportsSuffixes: Set<String> = LinterDefaults.UNUSED_IMPORT_SUFFIXES,
-    val unusedFunctionsEnabled: Boolean = true,
-    val unusedFunctionsSuffixes: Set<String> = LinterDefaults.UNUSED_FUNCTION_SUFFIXES,
-    val checkPublicFunctions: Boolean = true,
-    val unusedFunctionExcludedPaths: Set<String> = emptySet(),
-    val kdocEnabled: Boolean = true,
-    val kdocIncludePrivate: Boolean = true,
-    val kdocRequireReturn: Boolean = true,
-    val kdocRequireReturnForUnit: Boolean = false,
-    val kdocForbidSee: Boolean = true,
-    val kdocForbidOnProperties: Boolean = true,
-    val kdocExcludeTestFiles: Boolean = true,
-    val kdocSuffixes: Set<String> = LinterDefaults.KDOC_SUFFIXES,
-    val constantOrderEnabled: Boolean = true,
-    val constantOrderSuffixes: Set<String> = LinterDefaults.CONSTANT_ORDER_SUFFIXES,
-    val nestedClassOrderEnabled: Boolean = true,
-    val nestedClassOrderSuffixes: Set<String> = LinterDefaults.NESTED_CLASS_ORDER_SUFFIXES,
-    val styleEnabled: Boolean = true,
-    val styleIfElseLayout: Boolean = true,
-    val styleIfElseBraces: Boolean = true,
-    val styleAccessorNewLine: Boolean = true,
-    val styleExpressionBodyNewLine: Boolean = true,
-    val styleExplicitReturnType: Boolean = true,
-    val styleRedundantUnitReturnType: Boolean = true,
-    val styleMethodReference: Boolean = true,
-    val styleChainedCallNewLine: Boolean = true,
-    val styleIndentation: Boolean = true,
-    val styleImmutableValGetter: Boolean = true,
-    val styleMergeableIfReturn: Boolean = true,
-    val styleConsecutiveFilter: Boolean = true,
-    val styleFilterNotNull: Boolean = true,
-    val styleFunctionalInterface: Boolean = true,
-    val styleMaxConditionOperands: Int = LinterDefaults.MAX_CONDITION_OPERANDS,
-    val styleSuffixes: Set<String> = LinterDefaults.STYLE_SUFFIXES,
-    val conventionsEnabled: Boolean = true,
-    val conventionsRequirePackage: Boolean = true,
-    val conventionsForbiddenPathSegments: Set<String> = emptySet(),
-    val conventionsDtoPathMarkers: Set<String> = LinterDefaults.DTO_PATH_MARKERS,
-    val conventionsForbidDtoNullableDefaults: Boolean = true,
-    val conventionsOneDtoClassPerFile: Boolean = true,
-    val conventionsInternalPaths: Set<String> = emptySet(),
-    val conventionsRequireBacktickTestNames: Boolean = true,
-    val conventionsRequireDisplayName: Boolean = true,
-    val conventionsRequireMockKExtension: Boolean = true,
-    val conventionsForbidDirectMockK: Boolean = true,
-    val conventionsForbidTestReturnType: Boolean = true,
-    val conventionsForbiddenPatterns: List<ForbiddenPatternSpec> = emptyList(),
-    val conventionsSuffixes: Set<String> = LinterDefaults.CONVENTIONS_SUFFIXES,
-    val excludedDirectories: Set<String> = LinterDefaults.EXCLUDED_DIRECTORIES
-) {
-    companion object {
-        /**
-         * Returns a [LintRequest] with every lint rule disabled so single-rule tasks can opt in
-         * to one rule selectively.
-         *
-         * @param excludedDirectories Directory names skipped during file discovery.
-         * @return [LintRequest] with all rules disabled.
-         */
-        fun none(
-            excludedDirectories: Set<String> = LinterDefaults.EXCLUDED_DIRECTORIES
-        ): LintRequest =
-            LintRequest(
-                complexityEnabled = false,
-                lineLengthEnabled = false,
-                fileLengthEnabled = false,
-                unusedImportsEnabled = false,
-                unusedFunctionsEnabled = false,
-                kdocEnabled = false,
-                constantOrderEnabled = false,
-                nestedClassOrderEnabled = false,
-                styleEnabled = false,
-                conventionsEnabled = false,
-                excludedDirectories = excludedDirectories
-            )
-    }
-}
 
 object KotlinLinterEngine {
     private class FileLintResult(
@@ -119,7 +32,10 @@ object KotlinLinterEngine {
         val constantOrderViolations: List<ConstantOrderViolation>,
         val nestedClassOrderViolations: List<NestedClassOrderViolation>,
         val styleViolations: List<StyleViolation>,
-        val conventionViolations: List<ConventionViolation>
+        val conventionViolations: List<ConventionViolation>,
+        val declaredTypes: List<DeclaredType> = emptyList(),
+        val extensionDeclarations: List<ExtensionDeclaration> = emptyList(),
+        val explicitImportPackages: Map<String, String> = emptyMap()
     )
 
     private data class ActiveAnalysisOptions(
@@ -189,7 +105,7 @@ object KotlinLinterEngine {
         readerFactory: ((Path) -> Reader)? = null
     ): LintSummary {
         val startNanos = System.nanoTime()
-        val unionSuffixes = collectActiveSuffixes(request)
+        val unionSuffixes = LintPathSupport.collectActiveSuffixes(request)
         if (unionSuffixes.isEmpty())
             return emptySummary(startNanos)
 
@@ -239,6 +155,7 @@ object KotlinLinterEngine {
                 consecutiveFilter = request.styleConsecutiveFilter,
                 filterNotNull = request.styleFilterNotNull,
                 functionalInterface = request.styleFunctionalInterface,
+                sameModuleExtension = request.styleSameModuleExtension,
                 maxConditionOperands = request.styleMaxConditionOperands
             )
         } else {
@@ -293,6 +210,17 @@ object KotlinLinterEngine {
         if (request.unusedFunctionsEnabled)
             appendCrossFileUnusedFunctions(perFileResults, request, unusedFunctions)
 
+        if (request.styleEnabled && request.styleSameModuleExtension) {
+            val extensionFiles = perFileResults.map { result ->
+                FileExtensionIndex(
+                    declaredTypes = result.declaredTypes,
+                    extensionDeclarations = result.extensionDeclarations,
+                    explicitImportPackages = result.explicitImportPackages
+                )
+            }
+            SameModuleExtensionEvaluator.evaluate(extensionFiles, styleViolations)
+        }
+
         val elapsedMillis = (System.nanoTime() - startNanos) / 1_000_000L
         return LintSummary(
             analyzedFiles = fileCount,
@@ -327,7 +255,7 @@ object KotlinLinterEngine {
             return
         }
         for (violation in candidates) {
-            if (!isExcludedPath(violation.path, request.unusedFunctionExcludedPaths))
+            if (!LintPathSupport.isExcludedPath(violation.path, request.unusedFunctionExcludedPaths))
                 target.add(violation)
         }
     }
@@ -392,22 +320,7 @@ object KotlinLinterEngine {
     private fun shouldReportNonPrivate(decl: DeclaredFunction, request: LintRequest): Boolean {
         if ((decl.visibility == "public" || decl.visibility == "protected") && !request.checkPublicFunctions)
             return false
-        return !isExcludedPath(decl.path, request.unusedFunctionExcludedPaths)
-    }
-
-    /**
-     * Checks whether [path] starts with any prefix in [excludedPrefixes].
-     *
-     * @param path Relative file display path.
-     * @param excludedPrefixes Excluded path prefixes.
-     * @return True when [path] is excluded.
-     */
-    private fun isExcludedPath(path: String, excludedPrefixes: Set<String>): Boolean {
-        for (prefix in excludedPrefixes) {
-            if (path.startsWith(prefix))
-                return true
-        }
-        return false
+        return !LintPathSupport.isExcludedPath(decl.path, request.unusedFunctionExcludedPaths)
     }
 
     /**
@@ -481,7 +394,7 @@ object KotlinLinterEngine {
         else
             DISABLED_STYLE_OPTIONS
         val conventionOptions = if (flags.runConventions)
-            buildConventionOptions(displayPath, request)
+            LintPathSupport.buildConventionOptions(displayPath, request)
         else
             DISABLED_CONVENTION_OPTIONS
         val activePatterns = if (flags.runConventions)
@@ -503,10 +416,10 @@ object KotlinLinterEngine {
         )
 
         val pathViolations = if (flags.runConventions)
-            checkForbiddenPathSegments(displayPath, request.conventionsForbiddenPathSegments)
+            LintPathSupport.checkForbiddenPathSegments(displayPath, request.conventionsForbiddenPathSegments)
         else
             emptyList()
-        val combinedConventions = mergePathViolations(pathViolations, parsed.conventionViolations)
+        val combinedConventions = LintPathSupport.mergePathViolations(pathViolations, parsed.conventionViolations)
 
         return FileLintResult(
             complexityReports = parsed.complexityReports,
@@ -520,7 +433,10 @@ object KotlinLinterEngine {
             constantOrderViolations = parsed.constantOrderViolations,
             nestedClassOrderViolations = parsed.nestedClassOrderViolations,
             styleViolations = parsed.styleViolations,
-            conventionViolations = combinedConventions
+            conventionViolations = combinedConventions,
+            declaredTypes = parsed.declaredTypes,
+            extensionDeclarations = parsed.extensionDeclarations,
+            explicitImportPackages = parsed.explicitImportPackages
         )
     }
 
@@ -535,6 +451,7 @@ object KotlinLinterEngine {
      * @param conventionOptions Convention rule options for this file.
      * @param activePatterns Precompiled forbidden patterns matching [displayPath].
      * @param lineScanner Optional line-length scanner fed per chunk.
+     * @param fileLengthScanner Optional file-length scanner fed per chunk.
      * @param readerFactory Optional custom [Reader] factory for testing.
      * @return Parsed token-based rule outputs for [file].
      */
@@ -587,216 +504,45 @@ object KotlinLinterEngine {
      */
     private fun resolveFileRuleFlags(displayPath: String, request: LintRequest): FileRuleFlags =
         FileRuleFlags(
-            runComplexity = shouldRunRule(request.complexityEnabled, displayPath, request.complexitySuffixes),
-            runLineLength = shouldRunRule(request.lineLengthEnabled, displayPath, request.lineLengthSuffixes),
-            runFileLength = shouldRunFileLength(displayPath, request),
-            runUnusedImports = shouldRunRule(
+            runComplexity = LintPathSupport.shouldRunRule(
+                request.complexityEnabled,
+                displayPath,
+                request.complexitySuffixes
+            ),
+            runLineLength = LintPathSupport.shouldRunRule(
+                request.lineLengthEnabled,
+                displayPath,
+                request.lineLengthSuffixes
+            ),
+            runFileLength = LintPathSupport.shouldRunFileLength(displayPath, request),
+            runUnusedImports = LintPathSupport.shouldRunRule(
                 request.unusedImportsEnabled,
                 displayPath,
                 request.unusedImportsSuffixes
             ),
-            runUnusedFunctions = shouldRunRule(
+            runUnusedFunctions = LintPathSupport.shouldRunRule(
                 request.unusedFunctionsEnabled,
                 displayPath,
                 request.unusedFunctionsSuffixes
             ),
-            runKDoc = shouldRunKDoc(displayPath, request),
-            runConstantOrder = shouldRunRule(
+            runKDoc = LintPathSupport.shouldRunKDoc(displayPath, request),
+            runConstantOrder = LintPathSupport.shouldRunRule(
                 request.constantOrderEnabled,
                 displayPath,
                 request.constantOrderSuffixes
             ),
-            runNestedClassOrder = shouldRunRule(
+            runNestedClassOrder = LintPathSupport.shouldRunRule(
                 request.nestedClassOrderEnabled,
                 displayPath,
                 request.nestedClassOrderSuffixes
             ),
-            runStyle = shouldRunRule(request.styleEnabled, displayPath, request.styleSuffixes),
-            runConventions = shouldRunRule(
+            runStyle = LintPathSupport.shouldRunRule(request.styleEnabled, displayPath, request.styleSuffixes),
+            runConventions = LintPathSupport.shouldRunRule(
                 request.conventionsEnabled,
                 displayPath,
                 request.conventionsSuffixes
             )
         )
-
-    /**
-     * Resolves file-specific convention options (DTO, internal visibility, test checks) for [displayPath].
-     *
-     * @param displayPath Relative display path.
-     * @param request Active lint configuration.
-     * @return File-scoped [ConventionOptions].
-     */
-    private fun buildConventionOptions(displayPath: String, request: LintRequest): ConventionOptions {
-        val isDto = !isTestPath(displayPath) && matchesAnyMarker(displayPath, request.conventionsDtoPathMarkers)
-        val internalLabel = firstMatchingPrefix(displayPath, request.conventionsInternalPaths)
-        return ConventionOptions(
-            enabled = true,
-            requirePackageDeclaration = request.conventionsRequirePackage,
-            isDtoFile = isDto,
-            forbidDtoNullableDefaults = request.conventionsForbidDtoNullableDefaults,
-            oneDtoClassPerFile = request.conventionsOneDtoClassPerFile,
-            requireInternalTopLevel = internalLabel != null,
-            internalPathLabel = internalLabel ?: "",
-            isTestFile = isTestExecutionPath(displayPath),
-            isMockKBuilderFile = displayPath.endsWith("Builder.kt"),
-            requireBacktickTestNames = request.conventionsRequireBacktickTestNames,
-            requireDisplayName = request.conventionsRequireDisplayName,
-            requireMockKExtension = request.conventionsRequireMockKExtension,
-            forbidDirectMockK = request.conventionsForbidDirectMockK,
-            forbidTestReturnType = request.conventionsForbidTestReturnType
-        )
-    }
-
-    /**
-     * Reports any forbidden directory segment present inside [displayPath].
-     *
-     * @param displayPath Relative display path.
-     * @param segments Configured forbidden path segments.
-     * @return List of `forbidden-path-prefix` violations for [displayPath].
-     */
-    private fun checkForbiddenPathSegments(
-        displayPath: String,
-        segments: Set<String>
-    ): List<ConventionViolation> {
-        if (segments.isEmpty())
-            return emptyList()
-        var violations: ArrayList<ConventionViolation>? = null
-        for (segment in segments) {
-            if (displayPath.contains(segment)) {
-                val target = violations
-                    ?: ArrayList<ConventionViolation>(1)
-                        .also { violations = it }
-                target.add(
-                    ConventionViolation(
-                        path = displayPath,
-                        rule = "forbidden-path-prefix",
-                        line = 1,
-                        message = "Source path contains forbidden segment '$segment'; " +
-                            "omit the package prefix directory."
-                    )
-                )
-            }
-        }
-        return violations ?: emptyList()
-    }
-
-    /**
-     * Combines path-based convention violations with parser-collected convention violations.
-     *
-     * @param pathViolations Violations raised from the file path itself.
-     * @param parsedViolations Violations raised during token parsing.
-     * @return Combined violation list without copying when either input is empty.
-     */
-    private fun mergePathViolations(
-        pathViolations: List<ConventionViolation>,
-        parsedViolations: List<ConventionViolation>
-    ): List<ConventionViolation> {
-        if (pathViolations.isEmpty())
-            return parsedViolations
-        if (parsedViolations.isEmpty())
-            return pathViolations
-        val combined = ArrayList<ConventionViolation>(pathViolations.size + parsedViolations.size)
-        combined.addAll(pathViolations)
-        combined.addAll(parsedViolations)
-        return combined
-    }
-
-    /**
-     * Checks whether [path] contains any marker substring from [markers].
-     *
-     * @param path Relative display path.
-     * @param markers Substring markers to search for.
-     * @return True when any marker occurs in [path].
-     */
-    private fun matchesAnyMarker(path: String, markers: Set<String>): Boolean {
-        for (marker in markers) {
-            if (path.contains(marker))
-                return true
-        }
-        return false
-    }
-
-    /**
-     * Returns the first prefix in [prefixes] that [path] starts with, or null if none match.
-     *
-     * @param path Relative display path.
-     * @param prefixes Candidate path prefixes.
-     * @return First matching prefix, or null.
-     */
-    private fun firstMatchingPrefix(path: String, prefixes: Set<String>): String? {
-        for (prefix in prefixes) {
-            if (path.startsWith(prefix))
-                return prefix
-        }
-        return null
-    }
-
-    /**
-     * Determines whether file-length checks should run on [displayPath] under [request].
-     *
-     * @param displayPath Relative display path.
-     * @param request Active lint configuration.
-     * @return True when file-length checks apply to [displayPath].
-     */
-    private fun shouldRunFileLength(displayPath: String, request: LintRequest): Boolean =
-        request.maxFileLines > 0 &&
-            shouldRunRule(request.fileLengthEnabled, displayPath, request.fileLengthSuffixes) &&
-            !(request.fileLengthExcludeTestFiles && isTestPath(displayPath)) &&
-            !isExcludedPath(displayPath, request.fileLengthExcludedPaths)
-
-    /**
-     * Determines whether KDoc checks should run on [displayPath] under [request].
-     *
-     * @param displayPath Relative display path.
-     * @param request Active lint configuration.
-     * @return True when KDoc rules apply to [displayPath].
-     */
-    private fun shouldRunKDoc(displayPath: String, request: LintRequest): Boolean =
-        shouldRunRule(request.kdocEnabled, displayPath, request.kdocSuffixes) &&
-            !(request.kdocExcludeTestFiles && isTestPath(displayPath))
-
-    /**
-     * Returns whether [displayPath] belongs to any test or test-fixture source set.
-     *
-     * @param displayPath Relative display path.
-     * @return True for `test`, `integrationTest`, `perfTest`, or `testFixtures` paths.
-     */
-    private fun isTestPath(displayPath: String): Boolean =
-        isTestExecutionPath(displayPath) || isTestFixturesPath(displayPath)
-
-    /**
-     * Returns whether [displayPath] belongs to an executable test source set (`test`,
-     * `integrationTest`, or `perfTest`).
-     *
-     * @param displayPath Relative display path.
-     * @return True when [displayPath] holds test cases rather than test fixtures.
-     */
-    private fun isTestExecutionPath(displayPath: String): Boolean =
-        matchesSourceSet(displayPath, "test") ||
-            matchesSourceSet(displayPath, "integrationTest") ||
-            matchesSourceSet(displayPath, "perfTest")
-
-    /**
-     * Returns whether [displayPath] belongs to a `testFixtures` source set.
-     *
-     * @param displayPath Relative display path.
-     * @return True when [displayPath] is inside `testFixtures`.
-     */
-    private fun isTestFixturesPath(displayPath: String): Boolean =
-        matchesSourceSet(displayPath, "testFixtures")
-
-    /**
-     * Checks whether [displayPath] sits inside the named Gradle [sourceSet] directory.
-     *
-     * @param displayPath Relative display path.
-     * @param sourceSet Gradle source set directory name.
-     * @return True when [displayPath] matches [sourceSet].
-     */
-    private fun matchesSourceSet(displayPath: String, sourceSet: String): Boolean {
-        if (displayPath.contains("/$sourceSet/"))
-            return true
-        return displayPath.startsWith("src/$sourceSet/") || displayPath.startsWith("$sourceSet/")
-    }
 
     /**
      * Opens a streaming UTF-8 [Reader] for [file], delegating to [readerFactory] if provided.
@@ -825,58 +571,6 @@ object KotlinLinterEngine {
                 break
             onChunk(buffer, readCount)
         }
-    }
-
-    /**
-     * Checks whether an individual rule is enabled and matches [displayPath] by filename suffix.
-     *
-     * @param enabled Rule activation flag.
-     * @param displayPath Relative display path.
-     * @param suffixes Allowed filename suffixes for the rule.
-     * @return True when the rule should execute on [displayPath].
-     */
-    private fun shouldRunRule(enabled: Boolean, displayPath: String, suffixes: Set<String>): Boolean =
-        enabled && matchesAnySuffix(displayPath, suffixes)
-
-    /**
-     * Checks whether [path] ends with any suffix in [suffixes].
-     *
-     * @param path Relative display path.
-     * @param suffixes Allowed filename suffixes.
-     * @return True when at least one suffix matches.
-     */
-    private fun matchesAnySuffix(path: String, suffixes: Set<String>): Boolean =
-        suffixes.any { suffix -> path.endsWith(suffix) }
-
-    /**
-     * Collects the union of filename suffixes across all rules enabled in [request].
-     *
-     * @param request Active lint configuration.
-     * @return Combined set of file suffixes to discover.
-     */
-    private fun collectActiveSuffixes(request: LintRequest): Set<String> {
-        val result = LinkedHashSet<String>()
-        if (request.complexityEnabled)
-            result.addAll(request.complexitySuffixes)
-        if (request.lineLengthEnabled)
-            result.addAll(request.lineLengthSuffixes)
-        if (request.fileLengthEnabled)
-            result.addAll(request.fileLengthSuffixes)
-        if (request.unusedImportsEnabled)
-            result.addAll(request.unusedImportsSuffixes)
-        if (request.unusedFunctionsEnabled)
-            result.addAll(request.unusedFunctionsSuffixes)
-        if (request.kdocEnabled)
-            result.addAll(request.kdocSuffixes)
-        if (request.constantOrderEnabled)
-            result.addAll(request.constantOrderSuffixes)
-        if (request.nestedClassOrderEnabled)
-            result.addAll(request.nestedClassOrderSuffixes)
-        if (request.styleEnabled)
-            result.addAll(request.styleSuffixes)
-        if (request.conventionsEnabled)
-            result.addAll(request.conventionsSuffixes)
-        return result
     }
 
     /**

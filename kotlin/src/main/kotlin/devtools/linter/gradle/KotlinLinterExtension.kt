@@ -79,6 +79,7 @@ abstract class StyleRuleConfig {
     abstract val consecutiveFilter: Property<Boolean>
     abstract val filterNotNull: Property<Boolean>
     abstract val functionalInterface: Property<Boolean>
+    abstract val sameModuleExtension: Property<Boolean>
     abstract val maxConditionOperands: Property<Int>
     abstract val suffixes: SetProperty<String>
 }

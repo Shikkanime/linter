@@ -12,6 +12,7 @@ import 'rules/constant_order_rule.dart';
 import 'rules/conventions_rule.dart';
 import 'rules/dartdoc_rule.dart';
 import 'rules/file_length_rule.dart';
+import 'rules/same_module_extension_rule.dart';
 import 'rules/style_rules.dart';
 import 'rules/unused_functions_rule.dart';
 import 'suppression.dart';
@@ -29,12 +30,16 @@ class LinterEngine {
     final stopwatch = Stopwatch()..start();
     final violations = <LintViolation>[];
     final usageData = <FileUsageData>[];
+    final extensionData = <FileExtensionData>[];
     final suppressions = <String, SuppressionIndex>{};
     var scanned = 0;
 
     final checkUnused =
         _isRuleEnabled(onlyRules, RuleIds.unusedFunctions) &&
         config.unusedFunctions.enabled;
+    final checkExtensions =
+        _isRuleEnabled(onlyRules, RuleIds.sameModuleExtension) &&
+        config.sameModuleExtension.enabled;
 
     for (final file in files) {
       final relPath = normalizeRelativePath(
@@ -49,10 +54,14 @@ class LinterEngine {
         config: config,
         onlyRules: onlyRules,
         collectUsages: checkUnused,
+        collectExtensions: checkExtensions,
       );
       suppressions[relPath] = result.suppression;
       violations.addAll(result.violations);
       if (result.usage != null) usageData.add(result.usage!);
+      if (result.extensionData != null) {
+        extensionData.add(result.extensionData!);
+      }
     }
 
     if (checkUnused) {
@@ -61,6 +70,14 @@ class LinterEngine {
         config: config.unusedFunctions,
       );
       violations.addAll(_filterSuppressedByFile(unused, suppressions));
+    }
+
+    if (checkExtensions) {
+      final extViolations = evaluateSameModuleExtensions(
+        files: extensionData,
+        config: config.sameModuleExtension,
+      );
+      violations.addAll(_filterSuppressedByFile(extViolations, suppressions));
     }
 
     violations.sort(_compareViolations);
@@ -77,11 +94,12 @@ class LinterEngine {
       onlyRules == null || onlyRules.contains(ruleId);
 
   /// Parses and runs single-file rules on [file] at [relPath] using [config],
-  /// [onlyRules], and optional [collectUsages].
+  /// [onlyRules], optional [collectUsages], and optional [collectExtensions].
   static ({
     List<LintViolation> violations,
     SuppressionIndex suppression,
     FileUsageData? usage,
+    FileExtensionData? extensionData,
   })
   _analyzeSingleFile({
     required File file,
@@ -89,6 +107,7 @@ class LinterEngine {
     required LinterConfig config,
     required Set<String>? onlyRules,
     required bool collectUsages,
+    required bool collectExtensions,
   }) {
     final content = file.readAsStringSync();
     final suppression = SuppressionIndex.parse(content);
@@ -115,7 +134,19 @@ class LinterEngine {
             filePath: relPath,
           )
         : null;
-    return (violations: filtered, suppression: suppression, usage: usage);
+    final extData = collectExtensions
+        ? collectExtensionData(
+            unit: parsed.unit,
+            lineInfo: parsed.lineInfo,
+            filePath: relPath,
+          )
+        : null;
+    return (
+      violations: filtered,
+      suppression: suppression,
+      usage: usage,
+      extensionData: extData,
+    );
   }
 
   /// Collects per-file violations for [unit] and [content] at [relPath] using

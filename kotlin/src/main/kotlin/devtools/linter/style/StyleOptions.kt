@@ -18,5 +18,6 @@ internal data class StyleOptions(
     val consecutiveFilter: Boolean = true,
     val filterNotNull: Boolean = true,
     val functionalInterface: Boolean = true,
+    val sameModuleExtension: Boolean = true,
     val maxConditionOperands: Int = LinterDefaults.MAX_CONDITION_OPERANDS
 )
